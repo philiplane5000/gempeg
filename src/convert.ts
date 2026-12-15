@@ -7,6 +7,8 @@ export interface ConvertOptions {
   width?: number | undefined;
   /** Encoder quality from 1 to 100. Undefined uses the format's web default. */
   quality?: number | undefined;
+  /** Keep EXIF, XMP, IPTC and the ICC profile instead of removing them. The EXIF orientation is still applied. */
+  keepMetadata?: boolean | undefined;
 }
 
 export interface ImageInfo {
@@ -27,8 +29,8 @@ export interface ConvertResult {
 
 /**
  * The "optimize for web" pipeline from docs/WEB-DEFAULTS.md: rotate from EXIF, resize without
- * enlarging, then encode. sharp's output is sRGB with EXIF, XMP and ICC metadata removed.
- * Pure: takes and returns buffers, with no file or network I/O.
+ * enlarging, then encode. Unless `keepMetadata` is set, sharp's output is sRGB with EXIF, XMP and
+ * ICC metadata removed. Pure: takes and returns buffers, with no file or network I/O.
  */
 export async function convert(input: Buffer, options: ConvertOptions): Promise<ConvertResult> {
   const meta = await sharp(input).metadata();
@@ -40,6 +42,10 @@ export async function convert(input: Buffer, options: ConvertOptions): Promise<C
   let pipeline = sharp(input).autoOrient();
   if (options.width !== undefined) {
     pipeline = pipeline.resize({ width: options.width, withoutEnlargement: true });
+  }
+  if (options.keepMetadata) {
+    // autoOrient() has already removed the orientation tag, so kept EXIF can't rotate the image twice.
+    pipeline = pipeline.keepMetadata();
   }
   pipeline = encode(pipeline, options);
 

@@ -69,6 +69,21 @@ describe('convert', () => {
     expect(after.xmp).toBeUndefined();
   });
 
+  it('keeps metadata when asked, without rotating twice', async () => {
+    const input = await solid(400, 200, 'gray')
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .withExif({ IFD0: { Copyright: 'GEMpeg test' } })
+      .withXmp(XMP)
+      .toBuffer();
+    const result = await convert(input, { format: 'webp', keepMetadata: true });
+
+    const after = await sharp(result.data).metadata();
+    expect([after.exif, after.icc, after.xmp].every(Boolean)).toBe(true);
+    expect(after.orientation ?? 1).toBe(1);
+    expect(after).toMatchObject({ width: 200, height: 400 });
+  });
+
   it('keeps transparency in WebP output', async () => {
     const input = await solid(64, 64, { r: 255, g: 0, b: 0, alpha: 0.5 }, 4).png().toBuffer();
     const result = await convert(input, { format: 'webp' });

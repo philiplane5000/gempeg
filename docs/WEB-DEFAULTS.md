@@ -22,7 +22,7 @@ Every conversion runs these steps in order:
 | JPEG               | quality 80, `mozjpeg`                    | For places that have to stay JPEG. Transparency is flattened onto white.                                                                                                                                                    |
 | PNG                | palette (quantised), compression level 9 | For flat graphics that have to stay PNG.                                                                                                                                                                                    |
 
-Answering **No** to "Optimize for web?" asks for the quality and whether to keep metadata.
+Answering **No** to "Optimize for web?" asks for the quality (90 unless changed) and whether to keep metadata (Yes unless changed). Kept metadata covers EXIF, XMP, IPTC and the ICC profile, and the image is still rotated upright first. On the command line, `--quality` and `--keep-metadata` answer these directly, so the question isn't asked.
 
 ## Width presets
 

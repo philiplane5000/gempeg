@@ -1,5 +1,13 @@
+import { isAbsolute, relative } from 'node:path';
 import { styleText } from 'node:util';
 import type { ConvertResult } from './convert.ts';
+
+/** A path relative to `cwd` when it's inside it (`photo.jpg`), otherwise unchanged. */
+export function displayPath(path: string, cwd: string = process.cwd()): string {
+  if (!isAbsolute(path)) return path;
+  const inside = relative(cwd, path);
+  return inside && !inside.startsWith('..') && !isAbsolute(inside) ? inside : path;
+}
 
 /** 1023 B, 9.8 KiB, 37 KiB, 2.4 MiB: the binary units Lighthouse reports in. */
 export function formatBytes(bytes: number): string {

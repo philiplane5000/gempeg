@@ -17,9 +17,12 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
   - `convert.ts` takes a Buffer plus options and returns a Buffer plus info. It does no file or network I/O.
   - `sources.ts` turns paths and URLs into Buffers. `output.ts` names and writes the output files.
   - `report.ts` formats results, warnings and errors (`util.styleText`, which drops colour when the output isn't a terminal).
-  - `prompts.ts` is the only file that imports `@clack/prompts`.
-  - `cli.ts` wires commander, the prompts and the output together, and turns errors into exit code 1.
-- Flags and prompts build the same options object. Prompts only ask for values the flags left out, and nothing prompts without a TTY.
+  - `prompts.ts` is the only file that imports `@clack/prompts`: the questions, spinner, result note and outro.
+  - `settings.ts` holds `Given` (what flags supplied) and `Settings` (everything a conversion needs), plus `withDefaults()`.
+  - `job.ts` runs one conversion from `Settings`: read, convert, write.
+  - `cli.ts` wires commander, the prompts and the output together. Exit codes: 0 done or declined, 1 error, 130 Ctrl-C.
+- Flags and prompts build the same `Settings`. Prompts only ask for values the flags left out (commander's `getOptionValueSource()` tells a typed flag from a default), and nothing prompts without a TTY or with `--yes`.
+- Prompt tests drive Clack through in-memory streams with `fakeTerminal()` in `test/helpers.ts`, inside a temp folder they `chdir` into (Vitest uses `pool: 'forks'` for that). To try the real terminal flow, run `pnpm dev` with no arguments.
 - Tests generate their images with sharp at run time, and URL tests use a local `node:http` server. Don't commit downloaded site images or other large binaries.
 - sharp 0.35 doesn't export `sharp/package.json`. Use `sharp.versions` instead.
 - sharp's ESM types export named types (`import sharp, { type Sharp } from 'sharp'`), and there's no `sharp.` type namespace. The colour type isn't exported, so use a plain `{ r, g, b, alpha }` shape.

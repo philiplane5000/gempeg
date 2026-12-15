@@ -14,6 +14,9 @@ export const WEBP_SETTINGS = {
   smartSubsample: true,
 } as const satisfies WebpOptions;
 
+/** Starting quality offered when the user answers "No" to "Optimize for web?". */
+export const CUSTOM_QUALITY = 90;
+
 /**
  * Maximum output widths, named after www.gia.edu slots and sized for 2x screens
  * (measurements in docs/SITE-AUDIT.md). `original` keeps the input's size.

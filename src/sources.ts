@@ -10,11 +10,16 @@ export interface Source {
   data: Buffer;
 }
 
+/** Base name for the output file, e.g. `photo` for `shots/photo.jpg`. */
+export function sourceName(input: string): string {
+  return basename(input, extname(input));
+}
+
 /** Reads a local image file. URLs arrive in session 4, folders and lists in session 5. */
 export async function readSource(input: string): Promise<Source> {
   try {
     const data = await readFile(input);
-    return { label: input, name: basename(input, extname(input)), data };
+    return { label: input, name: sourceName(input), data };
   } catch (error) {
     if (isErrnoException(error) && error.code === 'ENOENT') throw new Error(`No such file: ${input}`);
     if (isErrnoException(error) && error.code === 'EISDIR')

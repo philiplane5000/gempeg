@@ -39,12 +39,36 @@ describe('gempeg CLI', () => {
     expect(stdout.trim()).toBe(version);
   });
 
-  it('prints usage with --help and when run with no arguments', async () => {
-    for (const args of [['--help'], []]) {
-      const { stdout } = await gempeg(...args);
-      expect(stdout).toContain('Usage: gempeg');
-      expect(stdout).toContain('--preset');
+  it('prints usage and the presets with --help', async () => {
+    const { stdout } = await gempeg('--help');
+    expect(stdout).toContain('Usage: gempeg');
+    expect(stdout).toContain('--preset');
+    expect(stdout).toMatch(/hero-mobile\s+960 px/);
+  });
+
+  // Tests run the CLI without a terminal, so it must never prompt: no image is an error.
+  it('explains and exits 1 when no image is given without a terminal', async () => {
+    for (const args of [[], ['--yes']]) {
+      await expect(gempeg(...args)).rejects.toMatchObject({
+        code: 1,
+        stderr: expect.stringContaining('No image given'),
+      });
     }
+  });
+
+  it('converts with the defaults and no prompts when --yes is given', async () => {
+    const { stdout } = await gempeg(photo, '--out', out, '--yes');
+    expect(stdout).toContain('2400×1600 → 1920×1280');
+  });
+
+  it('keeps metadata with --keep-metadata', async () => {
+    const tagged = join(dir, 'tagged.jpg');
+    await noise(300, 200)
+      .jpeg()
+      .withExif({ IFD0: { Copyright: 'GEMpeg test' } })
+      .toFile(tagged);
+    await gempeg(tagged, '--out', out, '--keep-metadata');
+    expect((await metadataOf(join(out, 'tagged.webp'))).exif).toBeDefined();
   });
 
   it('writes <name>.webp at the hero width and reports the saving', async () => {

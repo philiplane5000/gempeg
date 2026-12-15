@@ -42,17 +42,17 @@ Done when `pnpm dev photo.jpg` writes `optimized/photo.webp` with the `hero` pre
 
 ## Session 3: Interactive prompts
 
-- [ ] `src/prompts.ts` (the only file that imports `@clack/prompts`) asks, in order:
-  1. Source: a path with autocomplete, or a URL
-  2. Format: WebP by default
+- [x] `src/prompts.ts` (the only file that imports `@clack/prompts`) asks, in order:
+  1. Source: a file picker with autocomplete. It starts on the folder's first image, so Enter skips sub-folders that sort first. The URL option comes in session 4
+  2. Format: skipped while WebP is the only format, and asked from session 6
   3. Optimize for web: Yes by default
-  4. Width preset: `hero` by default
+  4. Width preset: `hero` by default, or a custom width
   5. Output folder
-  6. Confirm
-- [ ] Answering No to "Optimize for web" asks for the quality and whether to keep metadata
-- [ ] Prompts only ask for what the flags didn't give, and `--yes` accepts every default. Without a TTY the CLI never prompts, and it errors if the input is missing
-- [ ] Ctrl-C at any prompt exits cleanly through `isCancel`, with exit code 130
-- [ ] Show a spinner while encoding, and end with a summary (`note` and `outro`)
+  6. Confirm. Skipped when the flags covered everything. If the output exists, this becomes "Replace it?", No by default
+- [x] Answering No to "Optimize for web" asks for the quality (90 by default) and whether to keep metadata (Yes by default). New flags: `--keep-metadata`, and `-y, --yes`
+- [x] Prompts only ask for what the flags didn't give, and `--yes` accepts every default. Without a TTY the CLI never prompts, and it errors if the input is missing
+- [x] Ctrl-C at any prompt exits cleanly through `isCancel`, with exit code 130. Declining exits 0 and errors exit 1
+- [x] Show a spinner while encoding, and end with a summary (`note` and `outro`)
 
 Done when `pnpm dev` with no arguments, pressing Enter at every prompt, converts the chosen image to WebP.
 
@@ -63,6 +63,7 @@ Done when `pnpm dev` with no arguments, pressing Enter at every prompt, converts
 - [ ] Send `Accept: image/jpeg,image/png,image/*;q=0.8` so CDNs return the original format, not their own WebP
 - [ ] Take the file name from the URL path, decoded and made safe. Add `-1`, `-2` on clashes, and fall back to `image-<hash>`
 - [ ] Tests against a local `node:http` server: redirect, 404, wrong content type, too large, timeout
+- [ ] Source prompt: offer "a web address (URL)" next to the file picker. Session 3 asks only for a local file
 
 Done when `pnpm dev https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_YMAL-3.jpg --preset card --yes` writes a WebP.
 
@@ -77,7 +78,7 @@ Done when `pnpm dev --list examples/gia-homepage.txt --yes` converts every image
 
 ## Session 6: More formats and responsive sets
 
-- [ ] Presets for AVIF, JPEG (transparency flattened onto white) and PNG (palette), plus "keep the original format"
+- [ ] Presets for AVIF, JPEG (transparency flattened onto white) and PNG (palette), plus "keep the original format". Adding them to `OUTPUT_FORMATS` makes the format question appear in the prompts with no other change
 - [ ] Animated GIF to animated WebP
 - [ ] `--srcset` writes the preset's widths from `WEB-DEFAULTS.md` (or `--widths 640,960,1280`) as `<name>-<w>w.<ext>`
 - [ ] Print a snippet ready to paste: `<img srcset sizes>`, or `<picture>` with AVIF and WebP sources
@@ -103,10 +104,11 @@ Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm li
 
 ## Session log
 
-| Date       | Session     | Notes                                                                                                                                                                                                                                                                 |
-| ---------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-15 | 0: plan     | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md).                                                                                                                                  |
-| 2026-12-15 | 0: rename   | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12).                                                                                                               |
-| 2026-12-15 | 0: command  | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9).                                                                                                                                                                  |
-| 2026-12-15 | 1: scaffold | Pinned sharp 0.35.6, @clack/prompts 1.9.0 and commander 15.1.0. Dev: TypeScript 7.0.2, Vitest 5.1.2, Biome 2.6.11, @types/node 26.6.12. The `gempeg` CLI prints help and its version, with 3 smoke tests. Biome formats Markdown too, so it aligned the docs' tables. |
-| 2026-12-15 | 2: core     | Local file → WebP through the web pipeline, with presets, `--width`, `--quality`, `--out` and `--overwrite`. 28 tests. On the real G&G banner: 2815×1435, 375 KiB → 1920×979, 103 KiB (72% smaller), matching SITE-AUDIT.md.                                          |
+| Date       | Session     | Notes                                                                                                                                                                                                                                                                                                |
+| ---------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-15 | 0: plan     | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md).                                                                                                                                                                 |
+| 2026-12-15 | 0: rename   | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12).                                                                                                                                              |
+| 2026-12-15 | 0: command  | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9).                                                                                                                                                                                                 |
+| 2026-12-15 | 1: scaffold | Pinned sharp 0.35.6, @clack/prompts 1.9.0 and commander 15.1.0. Dev: TypeScript 7.0.2, Vitest 5.1.2, Biome 2.6.11, @types/node 26.6.12. The `gempeg` CLI prints help and its version, with 3 smoke tests. Biome formats Markdown too, so it aligned the docs' tables.                                |
+| 2026-12-15 | 2: core     | Local file → WebP through the web pipeline, with presets, `--width`, `--quality`, `--out` and `--overwrite`. 28 tests. On the real G&G banner: 2815×1435, 375 KiB → 1920×979, 103 KiB (72% smaller), matching SITE-AUDIT.md.                                                                         |
+| 2026-12-15 | 3: prompts  | Clack flow, plus the `src/settings.ts` options shared with flags and the `src/job.ts` runner. 46 tests: the prompts run through `fakeTerminal()` streams. Checked in a real pseudo-terminal (Python `pty`): Enter ×5 converts, a re-run defaults "Replace it?" to No (exit 0), and Ctrl-C exits 130. |

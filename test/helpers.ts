@@ -1,5 +1,43 @@
 import { readFile } from 'node:fs/promises';
+import { PassThrough } from 'node:stream';
 import sharp, { type Sharp } from 'sharp';
+
+export const KEY = { enter: '\r', tab: '\t', up: '\x1b[A', down: '\x1b[B', ctrlC: '\x03' } as const;
+
+/**
+ * A fake terminal for the Clack prompts. `answer()` waits for a question to appear on screen
+ * (after the previous one), then types the keys.
+ */
+export function fakeTerminal() {
+  const input = new PassThrough();
+  const output = Object.assign(new PassThrough(), { columns: 120, rows: 40 });
+  let raw = '';
+  let consumed = 0;
+  output.on('data', (chunk: Buffer) => {
+    raw += chunk.toString();
+  });
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping ANSI escape codes
+  const screen = () => raw.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+
+  async function answer(question: string, ...keys: string[]): Promise<void> {
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const at = screen().indexOf(question, consumed);
+      if (at !== -1) {
+        consumed = at + question.length;
+        break;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(`Timed out waiting for "${question}". Screen so far:\n${screen().slice(-2000)}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 30)); // let the prompt start listening
+    for (const key of keys) input.write(key);
+  }
+
+  return { terminal: { input, output }, answer, screen };
+}
 
 type Colour = string | { r: number; g: number; b: number; alpha?: number };
 

@@ -1,0 +1,144 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { askForSettings, Cancelled } from '../src/prompts.ts';
+import { fakeTerminal, KEY, noise } from './helpers.ts';
+
+describe('askForSettings', () => {
+  const startDir = process.cwd();
+  let dir: string;
+
+  // Each test runs in a fresh folder holding photo.jpg and a sub-folder, so the file picker and
+  // the default ./optimized output never touch the repo.
+  beforeEach(async () => {
+    // realpath: on macOS the temp folder is behind a symlink (/var → /private/var), and process.cwd()
+    // reports the real path.
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'gempeg-prompts-')));
+    await noise(64, 48).jpeg().toFile(join(dir, 'photo.jpg'));
+    await mkdir(join(dir, 'sub'));
+    process.chdir(dir);
+  });
+
+  afterEach(async () => {
+    process.chdir(startDir);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('uses the web defaults when every question is answered with Enter', async () => {
+    const t = fakeTerminal();
+    const settings = askForSettings({}, { ...t.terminal, cwd: dir });
+    await t.answer('Which image do you want to convert?', KEY.enter);
+    await t.answer('Optimize for web?', KEY.enter);
+    await t.answer('How will the image be used?', KEY.enter);
+    await t.answer('Output folder', KEY.enter);
+    await t.answer('Convert photo.jpg → optimized/photo.webp?', KEY.enter);
+
+    expect(await settings).toEqual({
+      input: join(dir, 'photo.jpg'),
+      format: 'webp',
+      width: 1920,
+      quality: undefined,
+      keepMetadata: false,
+      out: 'optimized',
+      overwrite: false,
+    });
+  });
+
+  it('only asks for what the flags left out', async () => {
+    const t = fakeTerminal();
+    const settings = askForSettings({ input: 'photo.jpg', preset: 'card', out: 'web' }, t.terminal);
+    await t.answer('Optimize for web?', KEY.enter);
+    await t.answer('Convert photo.jpg → web/photo.webp?', KEY.enter);
+
+    expect(await settings).toMatchObject({ input: 'photo.jpg', width: 640, out: 'web' });
+    expect(t.screen()).not.toContain('Which image');
+    expect(t.screen()).not.toContain('How will the image be used?');
+    expect(t.screen()).not.toContain('Output folder');
+  });
+
+  it('asks for quality and metadata when not optimizing for web', async () => {
+    const t = fakeTerminal();
+    const settings = askForSettings({ input: 'photo.jpg', preset: 'hero', out: 'optimized' }, t.terminal);
+    await t.answer('Optimize for web?', 'n');
+    await t.answer('Quality (1–100)', '7', '0', KEY.enter);
+    await t.answer('Keep metadata', KEY.enter);
+    await t.answer('Convert', KEY.enter);
+
+    expect(await settings).toMatchObject({ quality: 70, keepMetadata: true });
+  });
+
+  it('accepts a custom width', async () => {
+    const t = fakeTerminal();
+    const settings = askForSettings({ input: 'photo.jpg', quality: 80, out: 'optimized' }, t.terminal);
+    await t.answer('How will the image be used?', KEY.up, KEY.enter); // wraps from hero to "Custom width"
+    await t.answer('Maximum width in px', '1', '2', '0', '0', KEY.enter);
+    await t.answer('Convert', KEY.enter);
+
+    expect(await settings).toMatchObject({ width: 1200 });
+  });
+
+  it('asks nothing, not even to confirm, when the flags cover everything', async () => {
+    const t = fakeTerminal();
+    const settings = await askForSettings({ input: 'photo.jpg', preset: 'card', quality: 75, out: 'x' }, t.terminal);
+    expect(settings).toMatchObject({ width: 640, quality: 75, out: 'x' });
+  });
+
+  it('starts the file picker on the first image, so Enter skips folders that sort first', async () => {
+    await mkdir(join(dir, 'a-folder'));
+    const t = fakeTerminal();
+    const settings = askForSettings({ preset: 'hero', quality: 80, out: 'optimized' }, { ...t.terminal, cwd: dir });
+    await t.answer('Which image do you want to convert?', KEY.enter);
+    await t.answer('Convert', KEY.enter);
+
+    expect(await settings).toMatchObject({ input: join(dir, 'photo.jpg') });
+  });
+
+  it('rejects a folder in the file picker, and Tab opens it', async () => {
+    // A folder with no images at its top level, so the picker starts on the sub-folder.
+    const gallery = join(dir, 'gallery');
+    await mkdir(join(gallery, 'shots'), { recursive: true });
+    await noise(64, 48)
+      .jpeg()
+      .toFile(join(gallery, 'shots', 'inner.jpg'));
+
+    const t = fakeTerminal();
+    const settings = askForSettings({ preset: 'hero', quality: 80, out: 'optimized' }, { ...t.terminal, cwd: gallery });
+    await t.answer('Which image do you want to convert?', KEY.enter);
+    await t.answer('That is a folder', KEY.tab, KEY.enter);
+    await t.answer('Convert', KEY.enter);
+
+    expect(await settings).toMatchObject({ input: join(gallery, 'shots', 'inner.jpg') });
+  });
+
+  it('offers to replace an existing output file, defaulting to No', async () => {
+    await mkdir('optimized');
+    await writeFile(join('optimized', 'photo.webp'), 'old');
+    const given = { input: 'photo.jpg', preset: 'hero', quality: 80, out: 'optimized' } as const;
+
+    const declined = fakeTerminal();
+    const first = askForSettings(given, declined.terminal);
+    await declined.answer('optimized/photo.webp already exists. Replace it?', KEY.enter);
+    expect(await first).toBeUndefined();
+
+    const accepted = fakeTerminal();
+    const second = askForSettings(given, accepted.terminal);
+    await accepted.answer('already exists. Replace it?', 'y');
+    expect(await second).toMatchObject({ overwrite: true });
+  });
+
+  it('returns undefined when the final confirmation is declined', async () => {
+    const t = fakeTerminal();
+    const settings = askForSettings({ input: 'photo.jpg', preset: 'hero', out: 'optimized' }, t.terminal);
+    await t.answer('Optimize for web?', KEY.enter);
+    await t.answer('Convert', 'n');
+    expect(await settings).toBeUndefined();
+  });
+
+  it('throws Cancelled on Ctrl-C', async () => {
+    const t = fakeTerminal();
+    const settings = askForSettings({}, { ...t.terminal, cwd: dir });
+    await t.answer('Which image do you want to convert?', KEY.ctrlC);
+    await expect(settings).rejects.toBeInstanceOf(Cancelled);
+  });
+});
