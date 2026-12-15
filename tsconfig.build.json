@@ -1,0 +1,10 @@
+{
+  // Emits src/ to dist/ for the published `gempeg` bin (`pnpm build`).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}

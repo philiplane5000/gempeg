@@ -1,0 +1,23 @@
+{
+  // Type-checks everything (`pnpm typecheck`). The build uses tsconfig.build.json.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+
+    // Source must run directly under Node's type stripping (`node src/cli.ts`):
+    // no enums, namespaces or parameter properties, and `.ts` import extensions.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
+
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

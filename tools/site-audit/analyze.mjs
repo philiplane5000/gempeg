@@ -41,7 +41,9 @@ for (const page of new Set(runs.map((run) => run.page))) {
   console.log(`\n## ${page}`);
   for (const run of pageRuns) {
     const lcp = run.lcp?.url ? short(run.lcp.url) : (run.lcp?.tag ?? 'n/a');
-    console.log(`  ${run.viewport.name.padEnd(12)} ${run.viewport.width}x${run.viewport.height}@${run.viewport.dpr}  LCP: ${lcp}`);
+    console.log(
+      `  ${run.viewport.name.padEnd(12)} ${run.viewport.width}x${run.viewport.height}@${run.viewport.dpr}  LCP: ${lcp}`,
+    );
   }
 
   const bytes = new Map();
@@ -77,7 +79,9 @@ for (const page of new Set(runs.map((run) => run.page))) {
   for (const [src, entry] of images) {
     const size = bytes.has(src) ? `${Math.round(bytes.get(src) / 1024)} KiB` : 'size unknown';
     const where = entry.ctx ? `, in ${entry.ctx}` : '';
-    console.log(`\n  ${src}\n    file ${entry.natural?.[0]}x${entry.natural?.[1]}, ${size}${where} ${[...entry.flags].join(' ')}`);
+    console.log(
+      `\n  ${src}\n    file ${entry.natural?.[0]}x${entry.natural?.[1]}, ${size}${where} ${[...entry.flags].join(' ')}`,
+    );
     for (const name of viewportNames) {
       const v = entry.byViewport[name];
       if (!v) {
@@ -87,7 +91,9 @@ for (const page of new Set(runs.map((run) => run.page))) {
       const ratio = v.need && entry.natural?.[0] ? (entry.natural[0] / v.need).toFixed(2) : '?';
       const fit = v.fit && v.fit !== 'fill' ? ` ${v.fit}` : '';
       const box = `${Math.round(v.box[0])}x${Math.round(v.box[1])}`;
-      console.log(`    ${name.padEnd(12)} ${box}${fit}${v.hidden ? ' (hidden)' : ''} -> needs ${v.need ?? '?'}px (file x${ratio})`);
+      console.log(
+        `    ${name.padEnd(12)} ${box}${fit}${v.hidden ? ' (hidden)' : ''} -> needs ${v.need ?? '?'}px (file x${ratio})`,
+      );
     }
   }
 }

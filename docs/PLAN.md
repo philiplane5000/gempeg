@@ -10,16 +10,16 @@ How to work through it:
 
 ## Session 1: Scaffold
 
-- [ ] `package.json`: name `gempeg`, `"type": "module"`, `bin: { "gempeg": "dist/cli.js" }`, `engines.node: ">=24"`, `packageManager` set to the installed pnpm (12.29.0 on 2026-12-15), exact versions
-- [ ] Dependencies: `sharp`, `@clack/prompts` and `commander`. Dev dependencies: `typescript` (7), `@types/node`, `vitest` and `@biomejs/biome`
-- [ ] `tsconfig.json` sets:
+- [x] `package.json`: name `gempeg`, `"type": "module"`, `bin: { "gempeg": "dist/cli.js" }`, `engines.node: ">=24"`, `packageManager` set to the installed pnpm (12.29.0 on 2026-12-15), exact versions
+- [x] Dependencies: `sharp`, `@clack/prompts` and `commander`. Dev dependencies: `typescript` (7), `@types/node`, `vitest` and `@biomejs/biome`
+- [x] `tsconfig.json` sets:
   - `module` and `moduleResolution`: `nodenext`
   - `target`: `es2024`
   - `strict`, `erasableSyntaxOnly`, `verbatimModuleSyntax` and `rewriteRelativeImportExtensions`
-  - `types: ["node"]`, `outDir: "dist"`
-- [ ] Config for Biome and Vitest. Lint `src/` and `test/`, and either fix or exclude `tools/`
-- [ ] Scripts: `dev` (`node src/cli.ts`), `build`, `test`, `lint`, `typecheck`
-- [ ] `src/cli.ts` built on commander, with `--help` and `--version`. A `.nvmrc` with `26`
+  - `types: ["node"]`. `tsconfig.json` only type-checks (`noEmit`); `tsconfig.build.json` adds `rootDir: "src"` and `outDir: "dist"`
+- [x] Config for Biome and Vitest. Biome checks the whole repo, `tools/` included (formatted to pass)
+- [x] Scripts: `dev` (`node src/cli.ts`), `build`, `test`, `lint`, `typecheck`, plus `format`
+- [x] `src/cli.ts` built on commander, with `--help` and `--version`. A `.nvmrc` with `26`
 
 Done when `pnpm dev --help` prints usage, `pnpm build && node dist/cli.js --version` works, and one smoke test passes.
 
@@ -102,8 +102,9 @@ Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm li
 
 ## Session log
 
-| Date | Session | Notes |
-|---|---|---|
-| 2026-12-15 | 0: plan | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md). |
-| 2026-12-15 | 0: rename | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12). |
-| 2026-12-15 | 0: command | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9). |
+| Date       | Session     | Notes                                                                                                                                                                                                                                                                 |
+| ---------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-15 | 0: plan     | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md).                                                                                                                                  |
+| 2026-12-15 | 0: rename   | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12).                                                                                                               |
+| 2026-12-15 | 0: command  | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9).                                                                                                                                                                  |
+| 2026-12-15 | 1: scaffold | Pinned sharp 0.35.6, @clack/prompts 1.9.0 and commander 15.1.0. Dev: TypeScript 7.0.2, Vitest 5.1.2, Biome 2.6.11, @types/node 26.6.12. The `gempeg` CLI prints help and its version, with 3 smoke tests. Biome formats Markdown too, so it aligned the docs' tables. |

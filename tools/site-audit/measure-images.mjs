@@ -26,7 +26,9 @@ const ALL_VIEWPORTS = [
   { name: 'desktop-fhd', width: 1920, height: 1080, dpr: 1, mobile: false },
 ];
 
-const VIEWPORTS = process.env.ONLY ? ALL_VIEWPORTS.filter((v) => process.env.ONLY.split(',').includes(v.name)) : ALL_VIEWPORTS;
+const VIEWPORTS = process.env.ONLY
+  ? ALL_VIEWPORTS.filter((v) => process.env.ONLY.split(',').includes(v.name))
+  : ALL_VIEWPORTS;
 
 const COLLECT = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -79,13 +81,29 @@ const COLLECT = `(async () => {
 })()`;
 
 const profile = mkdtempSync(join(dirname(outFile), 'chrome-profile-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-  '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', '--mute-audio', 'about:blank'],
-  { stdio: ['ignore', 'ignore', 'pipe'] });
+const chrome = spawn(
+  CHROME,
+  [
+    '--headless=new',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-extensions',
+    '--hide-scrollbars',
+    '--mute-audio',
+    'about:blank',
+  ],
+  { stdio: ['ignore', 'ignore', 'pipe'] },
+);
 
 const wsUrl = await new Promise((resolve, reject) => {
   let buf = '';
-  chrome.stderr.on('data', (d) => { buf += d; const m = buf.match(/DevTools listening on (ws:\/\/\S+)/); if (m) resolve(m[1]); });
+  chrome.stderr.on('data', (d) => {
+    buf += d;
+    const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
+    if (m) resolve(m[1]);
+  });
   chrome.on('exit', (c) => reject(new Error(`chrome exited ${c}`)));
   setTimeout(() => reject(new Error('timed out waiting for DevTools')), 20000);
 });
@@ -98,19 +116,32 @@ const listeners = new Set();
 ws.addEventListener('message', (ev) => {
   const msg = JSON.parse(ev.data);
   if (msg.id && pending.has(msg.id)) {
-    const { resolve, reject } = pending.get(msg.id); pending.delete(msg.id);
+    const { resolve, reject } = pending.get(msg.id);
+    pending.delete(msg.id);
     msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
   } else for (const l of listeners) l(msg);
 });
-const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-  const id = ++nextId; pending.set(id, { resolve, reject });
-  ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-});
-const waitFor = (method, sessionId, timeout = 60000) => new Promise((resolve, reject) => {
-  const fn = (msg) => { if (msg.method === method && msg.sessionId === sessionId) { clearTimeout(t); listeners.delete(fn); resolve(msg.params); } };
-  const t = setTimeout(() => { listeners.delete(fn); reject(new Error(`timeout waiting for ${method}`)); }, timeout);
-  listeners.add(fn);
-});
+const send = (method, params = {}, sessionId) =>
+  new Promise((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
+const waitFor = (method, sessionId, timeout = 60000) =>
+  new Promise((resolve, reject) => {
+    const fn = (msg) => {
+      if (msg.method === method && msg.sessionId === sessionId) {
+        clearTimeout(t);
+        listeners.delete(fn);
+        resolve(msg.params);
+      }
+    };
+    const t = setTimeout(() => {
+      listeners.delete(fn);
+      reject(new Error(`timeout waiting for ${method}`));
+    }, timeout);
+    listeners.add(fn);
+  });
 
 const { product } = await send('Browser.getVersion');
 const version = product.split('/')[1];
@@ -127,14 +158,26 @@ try {
         await send('Page.enable', {}, sessionId);
         await send('Network.enable', {}, sessionId);
         await send('Network.setCacheDisabled', { cacheDisabled: true }, sessionId);
-        await send('Emulation.setDeviceMetricsOverride', { width: vp.width, height: vp.height, deviceScaleFactor: vp.dpr, mobile: vp.mobile }, sessionId);
-        await send('Emulation.setTouchEmulationEnabled', vp.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false }, sessionId);
+        await send(
+          'Emulation.setDeviceMetricsOverride',
+          { width: vp.width, height: vp.height, deviceScaleFactor: vp.dpr, mobile: vp.mobile },
+          sessionId,
+        );
+        await send(
+          'Emulation.setTouchEmulationEnabled',
+          vp.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false },
+          sessionId,
+        );
         await send('Emulation.setUserAgentOverride', { userAgent: vp.mobile ? UA_MOBILE : UA_DESKTOP }, sessionId);
         const loaded = waitFor('Page.loadEventFired', sessionId);
         await send('Page.navigate', { url }, sessionId);
         await loaded;
         await new Promise((r) => setTimeout(r, 2000)); // let client components hydrate
-        const { result, exceptionDetails } = await send('Runtime.evaluate', { expression: COLLECT, awaitPromise: true, returnByValue: true }, sessionId);
+        const { result, exceptionDetails } = await send(
+          'Runtime.evaluate',
+          { expression: COLLECT, awaitPromise: true, returnByValue: true },
+          sessionId,
+        );
         if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails).slice(0, 500));
         results.push({ ...result.value, actual: result.value.viewport, page: url, viewport: vp });
         console.error(`ok  ${vp.name.padEnd(12)} ${url}  images=${result.value.rows.length}`);
@@ -150,5 +193,8 @@ try {
   writeFileSync(outFile, JSON.stringify(results, null, 1));
   await send('Browser.close').catch(() => {});
   ws.close();
-  setTimeout(() => { if (chrome.exitCode === null) chrome.kill(); rmSync(profile, { recursive: true, force: true }); }, 1500);
+  setTimeout(() => {
+    if (chrome.exitCode === null) chrome.kill();
+    rmSync(profile, { recursive: true, force: true });
+  }, 1500);
 }

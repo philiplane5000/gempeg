@@ -4,7 +4,7 @@ GEMpeg (Gem + JPEG) is a small command-line tool, run as `gempeg`, that converts
 
 It was built to clear Lighthouse's "Improve image delivery" findings on www.gia.edu. The December 2026 audit found 838 KiB of avoidable image bytes on the mobile homepage, and re-encoding with this tool's presets cut the homepage's raster image bytes by 83% (see [docs/SITE-AUDIT.md](docs/SITE-AUDIT.md)).
 
-> **Status:** planning is done and implementation hasn't started. [docs/PLAN.md](docs/PLAN.md) splits the build into sessions.
+> **Status:** in development. [docs/PLAN.md](docs/PLAN.md) tracks progress session by session. Until the build is finished, the examples below show the planned usage.
 
 ## Planned usage
 

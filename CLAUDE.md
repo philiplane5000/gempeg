@@ -21,11 +21,13 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
 - Tests generate their images with sharp at run time, and URL tests use a local `node:http` server. Don't commit downloaded site images or other large binaries.
 - sharp 0.35 doesn't export `sharp/package.json`. Use `sharp.versions` instead.
 
-## Commands (available from session 1)
+## Commands
 
 - `pnpm install`
-- `pnpm dev <args>` runs `node src/cli.ts <args>`
-- `pnpm test`, `pnpm lint` (Biome), `pnpm typecheck` (`tsc --noEmit`), `pnpm build` (`tsc` into `dist/`)
+- `pnpm dev <args>` runs `node src/cli.ts <args>`. Flags pass straight through, so `pnpm dev --help` works.
+- `pnpm test` (Vitest) and `pnpm typecheck` (`tsc` with `tsconfig.json`, no output)
+- `pnpm lint` runs `biome check .` and changes nothing. `pnpm format` applies Biome's fixes, which include re-aligning Markdown tables in `docs/`.
+- `pnpm build` writes `src/` to `dist/` through `tsconfig.build.json`
 - `tools/site-audit/` re-measures image slots on the live site. Usage is at the end of `docs/SITE-AUDIT.md`.
 
 ## End of each session

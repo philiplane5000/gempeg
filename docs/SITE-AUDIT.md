@@ -22,15 +22,15 @@ This snapshot is the evidence behind the presets in [WEB-DEFAULTS.md](WEB-DEFAUL
 
 ## Lighthouse (homepage)
 
-| | Mobile | Desktop |
-|---|---|---|
-| Performance score | 61 | 68 |
-| FCP / LCP | 5.4 s / 10.3 s | 2.8 s / 2.9 s |
-| LCP element | first hero slide (`EM-1305_640x550…jpg`) | first hero slide (`EM-1305_1920x550…jpg`) |
-| Image requests / bytes | 24 / 1,390 KiB of 3,025 KiB | 32 / 1,489 KiB of 3,124 KiB |
-| "Improve image delivery" savings | **838 KiB** (LCP −700 ms) | **724 KiB** |
-| … format or compression\* | 682 KiB | 644 KiB |
-| … larger than displayed\* | 254 KiB | 189 KiB |
+|                                  | Mobile                                   | Desktop                                   |
+| -------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| Performance score                | 61                                       | 68                                        |
+| FCP / LCP                        | 5.4 s / 10.3 s                           | 2.8 s / 2.9 s                             |
+| LCP element                      | first hero slide (`EM-1305_640x550…jpg`) | first hero slide (`EM-1305_1920x550…jpg`) |
+| Image requests / bytes           | 24 / 1,390 KiB of 3,025 KiB              | 32 / 1,489 KiB of 3,124 KiB               |
+| "Improve image delivery" savings | **838 KiB** (LCP −700 ms)                | **724 KiB**                               |
+| … format or compression\*        | 682 KiB                                  | 644 KiB                                   |
+| … larger than displayed\*        | 254 KiB                                  | 189 KiB                                   |
 
 \* These are sums of Lighthouse's per-image sub-items. An image can appear in both, so the two rows add up to more than the total.
 
@@ -38,16 +38,16 @@ This snapshot is the evidence behind the presets in [WEB-DEFAULTS.md](WEB-DEFAUL
 
 Each cell gives the rendered box in CSS px, then the file width in px that box needs.
 
-| Slot (example file) | File today | 412@1.75 | 393@3 | 820@2 | 1350@1 | 1440@2 | 1920@1 |
-|---|---|---|---|---|---|---|---|
-| Hero banner, desktop source (`EM-1305_1920x550…jpg`), cover | 1920×550 JPEG, 321 KiB | not shown | not shown | 820×600 → 4,189 | 1350×495 → 1,728 | 1440×495 → 3,456 | 1920×495 → 1,920 |
-| Hero banner, mobile source (`EM-1305_640x550…jpg`), cover | 640×550 JPEG, 235 KiB | 412×400 → 815 | 393×400 → 1,396 | not shown | not shown | not shown | not shown |
-| G&G publication banner (`FA26-GG-Hero-1280X650.jpg`) | 2815×1435 JPEG, 375 KiB | 376×192 → 658 | 357×182 → 1,071 | 820×653 → 2,562 | 1280×653 → 1,281 | 1280×653 → 2,562 | 1280×653 → 1,281 |
-| Article body image (`1440x810---Difference-Between-Pearl-Types-*.webp`) | 1440×810 WebP, 46–372 KiB | 376×212 → 658 | 357×201 → 1,071 | 511×287 → 1,021 | 636×358 → 636 | 636×358 → 1,272 | 636×358 → 636 |
-| Homepage article card (`636x358---Difference-Between-Pearl-Types-1.png`) | 216–636 px JPEG/PNG, up to 126 KiB | 285×160 → 499 | 271×152 → 812 | 584×329 → 1,168 | 320×180 → 320 | 320×180 → 640 | 320×180 → 320 |
-| "You may also like" card (`GIA-Diamond-Side-View_216x122_YMAL-3.jpg`) | 216×122 JPEG/PNG, up to 43 KiB | 378×214 → 662 | 359×203 → 1,077 | 376×212 → 752 | 218×123 → 218 | 218×123 → 436 | 218×123 → 218 |
-| G&G grid card (`FA26-MW-Banner-338547-320px.jpg`) | 320×180 JPEG, 45–54 KiB | 316×178 → 553 | 297×167 → 891 | 352×198 → 704 | 223×125 → 223 | 223×125 → 446 | 223×125 → 223 |
-| Featured-gems icon (`fancy-color-diamond.png`) | 73×70 PNG, 9–14 KiB | 73×70 → 128 | 73×70 → 219 | 73×70 → 146 | 73×70 → 73 | 73×70 → 146 | 73×70 → 73 |
+| Slot (example file)                                                      | File today                         | 412@1.75      | 393@3           | 820@2           | 1350@1           | 1440@2           | 1920@1           |
+| ------------------------------------------------------------------------ | ---------------------------------- | ------------- | --------------- | --------------- | ---------------- | ---------------- | ---------------- |
+| Hero banner, desktop source (`EM-1305_1920x550…jpg`), cover              | 1920×550 JPEG, 321 KiB             | not shown     | not shown       | 820×600 → 4,189 | 1350×495 → 1,728 | 1440×495 → 3,456 | 1920×495 → 1,920 |
+| Hero banner, mobile source (`EM-1305_640x550…jpg`), cover                | 640×550 JPEG, 235 KiB              | 412×400 → 815 | 393×400 → 1,396 | not shown       | not shown        | not shown        | not shown        |
+| G&G publication banner (`FA26-GG-Hero-1280X650.jpg`)                     | 2815×1435 JPEG, 375 KiB            | 376×192 → 658 | 357×182 → 1,071 | 820×653 → 2,562 | 1280×653 → 1,281 | 1280×653 → 2,562 | 1280×653 → 1,281 |
+| Article body image (`1440x810---Difference-Between-Pearl-Types-*.webp`)  | 1440×810 WebP, 46–372 KiB          | 376×212 → 658 | 357×201 → 1,071 | 511×287 → 1,021 | 636×358 → 636    | 636×358 → 1,272  | 636×358 → 636    |
+| Homepage article card (`636x358---Difference-Between-Pearl-Types-1.png`) | 216–636 px JPEG/PNG, up to 126 KiB | 285×160 → 499 | 271×152 → 812   | 584×329 → 1,168 | 320×180 → 320    | 320×180 → 640    | 320×180 → 320    |
+| "You may also like" card (`GIA-Diamond-Side-View_216x122_YMAL-3.jpg`)    | 216×122 JPEG/PNG, up to 43 KiB     | 378×214 → 662 | 359×203 → 1,077 | 376×212 → 752   | 218×123 → 218    | 218×123 → 436    | 218×123 → 218    |
+| G&G grid card (`FA26-MW-Banner-338547-320px.jpg`)                        | 320×180 JPEG, 45–54 KiB            | 316×178 → 553 | 297×167 → 891   | 352×198 → 704   | 223×125 → 223    | 223×125 → 446    | 223×125 → 223    |
+| Featured-gems icon (`fancy-color-diamond.png`)                           | 73×70 PNG, 9–14 KiB                | 73×70 → 128   | 73×70 → 219     | 73×70 → 146     | 73×70 → 73       | 73×70 → 146      | 73×70 → 73       |
 
 What the table shows:
 
@@ -60,16 +60,16 @@ What the table shows:
 
 The test used sharp 0.35.6 on the Mac where this audit was run (Apple silicon). WebP was encoded at quality 80, effort 6 with `smartSubsample`, and AVIF at quality 50, effort 4. Nothing is ever upscaled, so files smaller than their preset keep their size.
 
-| Image | Before | Preset → WebP | AVIF | WebP encode |
-|---|---|---|---|---|
-| Desktop hero `EM-1305_1920x550…jpg` | 321 KiB | `hero` 1920×550: **37 KiB** | 23 KiB | 87 ms |
-| Mobile hero `EM-1305_640x550…jpg` | 235 KiB | 640×550 (not upscaled): **32 KiB** | 19 KiB | 46 ms |
-| G&G mobile hero `fa26-gg-banner-1334x1146.jpg` | 301 KiB | `hero-mobile` 960×825: **68 KiB** | 35 KiB | 89 ms |
-| G&G banner `FA26-GG-Hero-1280X650.jpg` (really 2815×1435) | 375 KiB | `hero` 1920×979: **103 KiB** | 56 KiB | 197 ms |
-| Article image `…-Pearl-Types-6.webp` | 372 KiB | `content` 1280×720: **21 KiB** | 12 KiB | 85 ms |
-| Card `enumerating-diamond-cuts…636x358-(1).png` | 126 KiB | `card` 636×358: **17 KiB** | 9 KiB | 22 ms |
-| Card `GIA-Diamond-Side-View_216x122_YMAL-3.jpg` | 22 KiB | 216×122: **3 KiB** | 2 KiB | 4 ms |
-| Icon `fancy-color-diamond.png` (transparent) | 14 KiB | `original` 73×70: **4 KiB** | 2 KiB | 136 ms |
+| Image                                                     | Before  | Preset → WebP                      | AVIF   | WebP encode |
+| --------------------------------------------------------- | ------- | ---------------------------------- | ------ | ----------- |
+| Desktop hero `EM-1305_1920x550…jpg`                       | 321 KiB | `hero` 1920×550: **37 KiB**        | 23 KiB | 87 ms       |
+| Mobile hero `EM-1305_640x550…jpg`                         | 235 KiB | 640×550 (not upscaled): **32 KiB** | 19 KiB | 46 ms       |
+| G&G mobile hero `fa26-gg-banner-1334x1146.jpg`            | 301 KiB | `hero-mobile` 960×825: **68 KiB**  | 35 KiB | 89 ms       |
+| G&G banner `FA26-GG-Hero-1280X650.jpg` (really 2815×1435) | 375 KiB | `hero` 1920×979: **103 KiB**       | 56 KiB | 197 ms      |
+| Article image `…-Pearl-Types-6.webp`                      | 372 KiB | `content` 1280×720: **21 KiB**     | 12 KiB | 85 ms       |
+| Card `enumerating-diamond-cuts…636x358-(1).png`           | 126 KiB | `card` 636×358: **17 KiB**         | 9 KiB  | 22 ms       |
+| Card `GIA-Diamond-Side-View_216x122_YMAL-3.jpg`           | 22 KiB  | 216×122: **3 KiB**                 | 2 KiB  | 4 ms        |
+| Icon `fancy-color-diamond.png` (transparent)              | 14 KiB  | `original` 73×70: **4 KiB**        | 2 KiB  | 136 ms      |
 
 - **Visual check.** The desktop hero (gear detail and logo text) and a jewelry close-up were compared at 1:1 against the originals. WebP at quality 80 showed no visible loss. Only the film grain in the photo's dark background softened slightly.
 - **Whole homepage.** Every same-site raster image was re-encoded with the matching preset, as listed in `examples/gia-homepage.txt`. Mobile went from **1,198 KiB to 209 KiB** (20 images) and desktop from **1,260 KiB to 214 KiB** (26 images). SVGs were left out: `gia-logo.svg` is 89 KiB and `gia-logo-full.svg` is 33 KiB.
