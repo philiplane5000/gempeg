@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { convert } from '../src/convert.ts';
-import { noise, pixelAt, solid, stripes } from './helpers.ts';
+import { animatedGif, noise, pixelAt, solid, stripes } from './helpers.ts';
 
 const XMP =
   '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/">' +
@@ -119,15 +119,63 @@ describe('convert', () => {
     expect(result.warnings.join(' ')).toMatch(/isn't smaller than the input/);
   });
 
-  it('warns that only the first frame of an animated GIF is kept', async () => {
-    const frame = (colour: string) => solid(20, 20, colour).png().toBuffer();
-    const input = await sharp([await frame('red'), await frame('blue')], { join: { animated: true } })
-      .gif()
-      .toBuffer();
-    const result = await convert(input, { format: 'webp' });
+  it('keeps an animated GIF animated in WebP, with its timing', async () => {
+    const result = await convert(await animatedGif(), { format: 'webp', width: 100 });
 
-    expect(result.warnings.join(' ')).toMatch(/animated/);
-    expect(result.output).toMatchObject({ width: 20, height: 20 });
+    expect(result.warnings).toEqual([]);
+    expect(result.input).toMatchObject({ format: 'gif', width: 200, height: 100 });
+    expect(result.output).toMatchObject({ format: 'webp', width: 100, height: 50 });
+    expect(await sharp(result.data).metadata()).toMatchObject({ pages: 3, delay: [100, 200, 300], loop: 0 });
+  });
+
+  it('keeps an animated GIF a GIF with format gif', async () => {
+    const result = await convert(await animatedGif(), { format: 'gif' });
+    expect(await sharp(result.data).metadata()).toMatchObject({ format: 'gif', pages: 3, width: 200, height: 100 });
+  });
+
+  it("keeps only the first frame, and says so, in formats that can't animate", async () => {
+    const input = await animatedGif();
+    for (const format of ['avif', 'jpeg', 'png'] as const) {
+      const result = await convert(input, { format });
+      expect(result.warnings.join(' ')).toMatch(/animated and .+ only its first frame was kept/);
+      // One frame, not every frame stacked into one tall image
+      expect(result.output).toMatchObject({ width: 200, height: 100 });
+      expect((await sharp(result.data).metadata()).height).toBe(100);
+    }
+  });
+
+  it('writes AVIF and reports it as avif rather than HEIF', async () => {
+    const input = await noise(600, 400).png().toBuffer();
+    const result = await convert(input, { format: 'avif', width: 300 });
+
+    expect(result.output).toMatchObject({ format: 'avif', width: 300, height: 200 });
+    expect(await sharp(result.data).metadata()).toMatchObject({ format: 'heif', compression: 'av1' });
+    expect((await convert(result.data, { format: 'webp' })).input.format).toBe('avif');
+  });
+
+  it('flattens transparency onto white in JPEG', async () => {
+    const input = await solid(64, 64, { r: 255, g: 0, b: 0, alpha: 0.5 }, 4).png().toBuffer();
+    const result = await convert(input, { format: 'jpeg' });
+
+    const { data, info } = await sharp(result.data).raw().toBuffer({ resolveWithObject: true });
+    expect(info.channels).toBe(3);
+    // Half-transparent red over white is pink: about (255, 128, 128).
+    const [red = 0, green = 0, blue = 0] = pixelAt(data, info, 32, 32);
+    expect(red).toBeGreaterThan(240);
+    for (const channel of [green, blue]) {
+      expect(channel).toBeGreaterThan(100);
+      expect(channel).toBeLessThan(160);
+    }
+  });
+
+  it('writes PNG with a palette, or in full colour (lossless) at quality 100', async () => {
+    const input = await noise(200, 100).png().toBuffer();
+    const palette = await convert(input, { format: 'png' });
+    expect((await sharp(palette.data).metadata()).isPalette).toBe(true);
+
+    const full = await convert(input, { format: 'png', quality: 100 });
+    expect((await sharp(full.data).metadata()).isPalette).toBe(false);
+    expect((await sharp(full.data).raw().toBuffer()).equals(await sharp(input).raw().toBuffer())).toBe(true);
   });
 
   it('rejects data that is not an image', async () => {

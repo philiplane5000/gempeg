@@ -1,12 +1,11 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { ConvertResult, ImageInfo } from './convert.ts';
+import type { ImageInfo } from './convert.ts';
 import { describeError } from './errors.ts';
-import { convertFile } from './job.ts';
-import { outputPath } from './output.ts';
-import { WIDTH_PRESET_NAMES, WIDTH_PRESETS, type WidthPreset } from './presets.ts';
-import type { Options, Settings } from './settings.ts';
+import { convertFile, type JobResult } from './job.ts';
+import { MAX_WIDTH, WIDTH_PRESET_NAMES, type WidthPreset } from './presets.ts';
+import { type Given, optionsWithDefaults, type Settings, withDefaults } from './settings.ts';
 import { isImagePath, isUrl, sourceName } from './sources.ts';
 import { VERSION } from './version.ts';
 
@@ -23,19 +22,22 @@ export interface BatchEntry {
 
 export interface BatchItem {
   settings: Settings;
-  target: string;
+  /** Output path without the width suffix and extension, unique within the batch */
+  base: string;
 }
 
 export type Outcome =
-  | { status: 'converted'; item: BatchItem; result: ConvertResult }
+  | { status: 'converted'; item: BatchItem; result: JobResult }
   | { status: 'failed'; item: BatchItem; error: string }
   | { status: 'skipped'; item: BatchItem; reason: string };
 
 export interface Totals {
-  files: number;
+  images: number;
   converted: number;
   failed: number;
   skipped: number;
+  /** Files written: more than `converted` with --srcset */
+  written: number;
   /** Bytes in and out, over converted images only */
   before: number;
   after: number;
@@ -83,7 +85,9 @@ export function parseList(text: string, listPath: string): BatchEntry[] {
     const last = split > 0 ? line.slice(split).trim() : '';
     if (/^\d+$/.test(last)) {
       const width = Number(last);
-      if (width < 1 || width > 16383) throw new Error(`${listPath}:${index + 1}: width must be from 1 to 16383.`);
+      if (width < 1 || width > MAX_WIDTH) {
+        throw new Error(`${listPath}:${index + 1}: width must be from 1 to ${MAX_WIDTH}.`);
+      }
       entry.width = width;
       input = line.slice(0, split);
     } else if ((WIDTH_PRESET_NAMES as string[]).includes(last)) {
@@ -103,12 +107,12 @@ export async function readList(listPath: string): Promise<BatchEntry[]> {
 }
 
 /**
- * Resolves each entry's settings and output path. Repeated inputs are dropped; images scanned from
- * inside the output folder are skipped; clashing output names get `-1`, `-2` (case-insensitively, as
- * on macOS file systems).
+ * Resolves each entry's settings and output base from what the flags or prompts gave, with a list
+ * line's own preset or width winning. Repeated inputs are dropped; images scanned from inside the
+ * output folder are skipped; clashing names get `-1`, `-2` (case-insensitively, as on macOS file systems).
  */
-export function planBatch(entries: BatchEntry[], options: Options): BatchItem[] {
-  const outDir = resolve(options.out);
+export function planBatch(entries: BatchEntry[], given: Given): BatchItem[] {
+  const outDir = resolve(optionsWithDefaults(given).out);
   const seen = new Set<string>();
   const taken = new Set<string>();
   const items: BatchItem[] = [];
@@ -119,20 +123,27 @@ export function planBatch(entries: BatchEntry[], options: Options): BatchItem[] 
     // A folder scan would otherwise pick up the output of an earlier run.
     if (entry.scanned && isInside(key, outDir)) continue;
 
-    const width = entry.width ?? (entry.preset ? WIDTH_PRESETS[entry.preset].width : options.width);
-    const folder = entry.subfolder ? join(options.out, entry.subfolder) : options.out;
+    const own =
+      entry.preset !== undefined
+        ? { preset: entry.preset, width: undefined }
+        : entry.width !== undefined
+          ? { width: entry.width }
+          : {};
+    const settings = withDefaults({ ...given, ...own, input: entry.input });
+    const folder = entry.subfolder ? join(settings.out, entry.subfolder) : settings.out;
     const name = sourceName(entry.input);
-    let target = outputPath(folder, name, options.format);
-    for (let n = 1; taken.has(target.toLowerCase()); n++) target = outputPath(folder, `${name}-${n}`, options.format);
-    taken.add(target.toLowerCase());
-    items.push({ settings: { ...options, input: entry.input, width }, target });
+    // Unique by base rather than by file: a set's widths are only final once its input is read.
+    let base = join(folder, name);
+    for (let n = 1; taken.has(base.toLowerCase()); n++) base = join(folder, `${name}-${n}`);
+    taken.add(base.toLowerCase());
+    items.push({ settings, base });
   }
   return items;
 }
 
 /**
- * Converts every item, `concurrency` at a time. A failure doesn't stop the others. Targets in `skip`
- * are reported as skipped. `onOutcome` fires as each one finishes.
+ * Converts every item, `concurrency` at a time. A failure doesn't stop the others. Items whose base is
+ * in `skip` are reported as skipped. `onOutcome` fires as each one finishes.
  */
 export async function runBatch(
   items: BatchItem[],
@@ -148,11 +159,11 @@ export async function runBatch(
     for (let index = next++; index < items.length; index = next++) {
       const item = items[index] as BatchItem;
       let outcome: Outcome;
-      if (skip.has(item.target)) {
+      if (skip.has(item.base)) {
         outcome = { status: 'skipped', item, reason: 'already exists' };
       } else {
         try {
-          const { result } = await convertFile(item.settings, { target: item.target });
+          const result = await convertFile(item.settings, { base: item.base });
           outcome = { status: 'converted', item, result };
         } catch (error) {
           outcome = { status: 'failed', item, error: describeError(error) };
@@ -172,18 +183,27 @@ function isInside(path: string, folder: string): boolean {
 }
 
 export function totalsOf(outcomes: Outcome[]): Totals {
-  const totals: Totals = { files: outcomes.length, converted: 0, failed: 0, skipped: 0, before: 0, after: 0 };
+  const totals: Totals = {
+    images: outcomes.length,
+    converted: 0,
+    failed: 0,
+    skipped: 0,
+    written: 0,
+    before: 0,
+    after: 0,
+  };
   for (const outcome of outcomes) {
     totals[outcome.status]++;
     if (outcome.status === 'converted') {
       totals.before += outcome.result.input.size;
-      totals.after += outcome.result.output.size;
+      for (const output of outcome.result.outputs) totals.after += output.size;
+      totals.written += outcome.result.outputs.length;
     }
   }
   return totals;
 }
 
-/** Writes a JSON report of a run: totals plus one record per image. */
+/** Writes a JSON report of a run: totals plus one record per image, with its files and any snippet. */
 export async function writeReport(path: string, outcomes: Outcome[], totals: Totals): Promise<void> {
   const size = (info: ImageInfo) => ({ format: info.format, width: info.width, height: info.height, bytes: info.size });
   const report = {
@@ -192,10 +212,14 @@ export async function writeReport(path: string, outcomes: Outcome[], totals: Tot
     totals,
     items: outcomes.map((outcome) => ({
       input: outcome.item.settings.input,
-      output: outcome.item.target,
       status: outcome.status,
       ...(outcome.status === 'converted'
-        ? { before: size(outcome.result.input), after: size(outcome.result.output), warnings: outcome.result.warnings }
+        ? {
+            before: size(outcome.result.input),
+            outputs: outcome.result.outputs.map((output) => ({ file: output.path, ...size(output) })),
+            warnings: outcome.result.warnings,
+            ...(outcome.result.snippet === undefined ? {} : { snippet: outcome.result.snippet }),
+          }
         : {}),
       ...(outcome.status === 'failed' ? { error: outcome.error } : {}),
       ...(outcome.status === 'skipped' ? { reason: outcome.reason } : {}),

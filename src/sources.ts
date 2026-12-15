@@ -45,6 +45,16 @@ export function sourceName(input: string): string {
   return isUrl(input) ? nameFromUrl(input) : basename(input, extname(input));
 }
 
+/** Lower-case extension of a file name or of a URL's path, such as `.jpg`. Empty when there is none. */
+export function sourceExtension(input: string): string {
+  if (!isUrl(input)) return extname(input).toLowerCase();
+  try {
+    return extname(decodeURIComponent(new URL(input).pathname)).toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 /**
  * The last part of the URL's path, decoded, without its extension, and with characters that are
  * unsafe in file names replaced by `-`. Falls back to `image-<hash>` when nothing usable is left.
@@ -65,7 +75,7 @@ export function nameFromUrl(url: string): string {
   return name || `image-${createHash('sha256').update(url).digest('hex').slice(0, 8)}`;
 }
 
-/** Reads a local image file, or downloads an http(s) URL. Folders and lists arrive in session 5. */
+/** Reads a local image file, or downloads an http(s) URL. Folders and lists are expanded in batch.ts. */
 export async function readSource(input: string, limits: DownloadLimits = {}): Promise<Source> {
   if (isUrl(input)) return download(input, limits);
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(input)) {

@@ -81,6 +81,11 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
 - AVIF is supported by roughly 93–95% of browsers and is usually smaller at the same quality, but slower to encode. It's offered as a choice and as a `<picture>` source in the snippet output (session 6).
 - JPEG XL only works by default in Safari. Chrome has a decoder behind a flag and Firefox plans to ship one, and sharp's prebuilt binaries can't write it. See D2 for when to revisit.
 - In the test on site images, AVIF came out 35–45% smaller than WebP and took about twice as long to encode (`SITE-AUDIT.md`).
+- Built in session 6 (2026-12-15), choices beyond the plan:
+  - `--format original` decides the format from the file name or URL path, not the bytes, so output names can be planned before anything is downloaded. It keeps JPEG, PNG, WebP, AVIF and GIF, and writes WebP for anything else (TIFF, SVG, no extension), with a warning.
+  - PNG output is a 256-colour palette. `--quality` sets the palette quality, and 100 means full colour (lossless), which is also what answering No to "Optimize for web?" gives. sharp's own scale has no lossless setting, and a palette at quality 90 would be worse than the web default, not better.
+  - Animated GIF and WebP inputs stay animated only in WebP and GIF output. sharp writes every frame stacked into one tall image when a format can't animate, so the others load just the first frame.
+  - An AVIF `--srcset` set also writes WebP, at WebP's web quality, as the `<picture>` fallback, since 5–7% of browsers can't show AVIF. A single AVIF file gets no fallback: the page has to provide one.
 
 ## D11. Width presets: named after site slots, sized for 2x
 
@@ -94,6 +99,17 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
 
 - Named on 2026-12-15, from Gem + JPEG. The npm package and the command are both `gempeg` (npm package names must be lowercase).
 - Superseded the same day: the command was going to be `gpg`, with `gempeg` as an alias. `gpg` was dropped because it's GnuPG's command: git uses it to sign commits, and many machines and CI images have it. Whichever comes first on PATH wins, so shadowing it would break commit signing.
+
+## D13. Responsive sets: `--srcset` writes widths per preset and prints the markup
+
+- Decided 2026-12-15 (session 6). The widths are those already planned in WEB-DEFAULTS.md: 1x, 1.5x and 2x of each slot where that fits (`card` 320/480/640), and 960/1280/1920 for the hero.
+- Files are named `<name>-<width>w.<ext>`, the width being the file's real width. Nothing is upscaled: widths beyond the input are dropped and the input's own width takes their place, with a warning when the set loses widths.
+- The snippet is plain HTML (`<img srcset sizes width height alt="">`, or `<picture>` for AVIF), so it works in any template. `sizes` comes from the measured slots, and cards and article images get `loading="lazy"`. `alt` is left empty for the author, and paths are relative to the output folder.
+- In a batch, output names are made unique by base name (`photo`, `photo-1`) rather than by file, because a set's final widths are only known once its input is read.
+- Passed over:
+  - Density descriptors (`1x, 2x`): they don't adapt to the slot's width on phones and tablets.
+  - Art direction (`<source media>` with different crops): the desktop and mobile heroes are separate images that the CMS already pairs.
+  - JSX output (`srcSet`): the frontend renders from CMS data, so the values matter more than the syntax.
 
 ## Sources
 

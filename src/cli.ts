@@ -13,11 +13,15 @@ import {
   writeReport,
 } from './batch.ts';
 import { describeError } from './errors.ts';
-import { convertFile } from './job.ts';
+import { convertFile, type JobResult } from './job.ts';
+import { plannedTargets } from './output.ts';
 import {
+  AVIF_SETTINGS,
   DEFAULT_FORMAT,
   DEFAULT_OUT_DIR,
   DEFAULT_PRESET,
+  FORMAT_CHOICES,
+  MAX_WIDTH,
   OUTPUT_FORMATS,
   type OutputFormat,
   WEBP_SETTINGS,
@@ -39,8 +43,8 @@ import {
   showResult,
   withSpinner,
 } from './prompts.ts';
-import { displayPath, formatCompact, formatError, formatResult, formatTotals, formatWarning } from './report.ts';
-import { type Given, optionsWithDefaults, withDefaults } from './settings.ts';
+import { displayPath, formatCompact, formatError, formatJob, formatTotals, formatWarning } from './report.ts';
+import { type Given, optionsWithDefaults, uniqueSorted, withDefaults } from './settings.ts';
 import { isUrl } from './sources.ts';
 import { VERSION } from './version.ts';
 
@@ -48,6 +52,8 @@ interface CliOptions {
   format: OutputFormat;
   preset: WidthPreset;
   width?: number;
+  srcset?: boolean;
+  widths?: number[];
   quality?: number;
   keepMetadata?: boolean;
   out: string;
@@ -74,13 +80,32 @@ function wholeNumber(label: string, min: number, max: number) {
   };
 }
 
+/** `--widths 640,960,1280` */
+function widthList(value: string): number[] {
+  const widths = value.split(',').map((part) => Number(part.trim()));
+  if (widths.some((width) => !Number.isInteger(width) || width < 1 || width > MAX_WIDTH)) {
+    throw new InvalidArgumentError(`--widths must be whole numbers from 1 to ${MAX_WIDTH}, separated by commas.`);
+  }
+  return uniqueSorted(widths);
+}
+
 const extraHelp = [
-  'Presets (maximum width):',
-  ...WIDTH_PRESET_NAMES.map((name) => {
-    const { width, slot } = WIDTH_PRESETS[name];
-    const size = width === undefined ? '-' : `${width} px`;
-    return `  ${name.padEnd(12)} ${size.padStart(7)}  ${slot}${name === DEFAULT_PRESET ? ' (default)' : ''}`;
+  'Formats:',
+  ...OUTPUT_FORMATS.map((format) => {
+    const { note, web } = FORMAT_CHOICES[format];
+    return `  ${format.padEnd(10)} ${note} (${web})${format === DEFAULT_FORMAT ? ' (default)' : ''}`;
   }),
+  '',
+  'Presets:       max width  --srcset widths',
+  ...WIDTH_PRESET_NAMES.map((name) => {
+    const { width, slot, srcset } = WIDTH_PRESETS[name];
+    const size = width === undefined ? '-' : `${width} px`;
+    const set = srcset === undefined ? '-' : srcset.join(', ');
+    return `  ${name.padEnd(12)} ${size.padStart(7)}    ${set.padEnd(16)} ${slot}${name === DEFAULT_PRESET ? ' (default)' : ''}`;
+  }),
+  '',
+  '--srcset writes each image at several widths, as <name>-<width>w.<ext>, and prints an <img srcset sizes>',
+  'snippet to paste. AVIF sets also get WebP files and a <picture>. A custom --width w gives w/2, 3w/4 and w.',
   '',
   'Several images, a folder (scanned recursively; sub-folders are kept under --out) or a --list file',
   'convert as a batch. List files hold one URL or path per line, optionally followed by a preset or',
@@ -101,10 +126,12 @@ const program = new Command()
   .addOption(
     new Option('-p, --preset <name>', 'width preset, listed below').choices(WIDTH_PRESET_NAMES).default(DEFAULT_PRESET),
   )
-  .option('-w, --width <px>', 'maximum width in px; overrides --preset', wholeNumber('--width', 1, 16383))
+  .option('-w, --width <px>', 'maximum width in px; overrides --preset', wholeNumber('--width', 1, MAX_WIDTH))
+  .option('--srcset', "write a responsive set at the preset's widths and print an <img srcset> snippet")
+  .option('--widths <list>', 'widths for the set, e.g. 640,960,1280 (implies --srcset)', widthList)
   .option(
     '-q, --quality <1-100>',
-    `encoder quality (default: ${WEBP_SETTINGS.quality})`,
+    `encoder quality (default: ${WEBP_SETTINGS.quality}, AVIF ${AVIF_SETTINGS.quality}; formats below)`,
     wholeNumber('--quality', 1, 100),
   )
   .option('--keep-metadata', 'keep EXIF, XMP and colour-profile metadata (removed by default)')
@@ -120,6 +147,8 @@ const program = new Command()
       format: typed('format') ? options.format : undefined,
       preset: typed('preset') ? options.preset : undefined,
       width: options.width,
+      srcset: options.srcset,
+      widths: options.widths,
       quality: options.quality,
       keepMetadata: options.keepMetadata,
       out: typed('out') ? options.out : undefined,
@@ -159,9 +188,10 @@ async function singlePlain(given: Given): Promise<number> {
     return 1;
   }
   try {
-    const { source, target, result } = await convertFile(withDefaults({ ...given, input: given.input }));
-    console.log(formatResult(source.label, target, result));
-    for (const warning of result.warnings) console.error(formatWarning(warning));
+    const job = await convertFile(withDefaults({ ...given, input: given.input }));
+    for (const line of formatJob(job)) console.log(line);
+    for (const warning of job.warnings) console.error(formatWarning(warning));
+    if (job.snippet !== undefined) console.log(`\n${job.snippet}`);
     return 0;
   } catch (error) {
     console.error(formatError(describeError(error)));
@@ -178,32 +208,36 @@ async function singleInteractive(given: Given): Promise<number> {
       showDeclined();
       return 0;
     }
-    const { target, result } = await withSpinner(`Converting ${displayPath(settings.input)}`, 'Converted', (update) =>
+    const job = await withSpinner(`Converting ${displayPath(settings.input)}`, 'Converted', (update) =>
       convertFile(settings, { onStep: update }),
     );
-    showResult(formatResult(displayPath(settings.input), displayPath(target), result), result.warnings);
+    showResult(formatJob(job), job.warnings, job.snippet);
     return 0;
   } catch (error) {
     return interactiveFailure(error);
   }
 }
 
-/** Never prompts: a line per image as each finishes, then the totals. Exit code 1 if any image failed. */
+/**
+ * Never prompts: a line per file as each image finishes, then any snippets, then the totals.
+ * Exit code 1 if any image failed.
+ */
 async function batchPlain(given: Given, job: Job): Promise<number> {
   try {
-    const items = planBatch(await entriesFor(job), optionsWithDefaults(given));
+    const items = planBatch(await entriesFor(job), given);
     if (items.length === 0) throw new Error('Nothing to convert.');
     const outcomes = await runBatch(items, {
       onOutcome: (outcome) => {
         const label = displayPath(outcome.item.settings.input);
         if (outcome.status === 'converted') {
-          console.log(formatResult(label, displayPath(outcome.item.target), outcome.result));
+          for (const line of formatJob(outcome.result)) console.log(line);
           for (const warning of outcome.result.warnings) console.error(formatWarning(`${label}: ${warning}`));
         } else if (outcome.status === 'failed') {
           console.error(formatError(outcome.error));
         }
       },
     });
+    for (const { label, html } of snippetsOf(outcomes)) console.log(`\n<!-- ${label} -->\n${html}`);
     return await finishBatch(outcomes, job, (total) => console.log(total));
   } catch (error) {
     console.error(formatError(describeError(error)));
@@ -217,17 +251,20 @@ async function batchInteractive(given: Given, job: Job): Promise<number> {
   try {
     const entries = await entriesFor(job);
     const allSized = entries.every((entry) => entry.preset !== undefined || entry.width !== undefined);
-    const { options, asked } = await askForBatchOptions(given, { count: entries.length, allSized });
-    const items = planBatch(entries, options);
+    const { given: answers, asked } = await askForBatchOptions(given, { count: entries.length, allSized });
+    const options = optionsWithDefaults(answers);
+    const items = planBatch(entries, answers);
     if (items.length === 0) throw new Error('Nothing to convert.');
 
     const skip = new Set<string>();
-    const existing = options.overwrite ? [] : items.filter((item) => existsSync(item.target));
+    const existing = options.overwrite
+      ? []
+      : items.filter((item) => plannedTargets(item.settings, item.base).some((target) => existsSync(target)));
     if (existing.length > 0) {
       const replace = await askReplaceExisting(existing.length, items.length);
       for (const item of existing) {
         if (replace) item.settings.overwrite = true;
-        else skip.add(item.target);
+        else skip.add(item.base);
       }
     }
     const count = items.length - skip.size;
@@ -245,19 +282,31 @@ async function batchInteractive(given: Given, job: Job): Promise<number> {
     );
     return await finishBatch(outcomes, job, (total) =>
       showBatchResult({
-        lines: outcomes.flatMap((o) =>
-          o.status === 'converted' ? [formatCompact(displayPath(o.item.target), o.result)] : [],
+        lines: convertedOf(outcomes).flatMap((result) =>
+          result.outputs.map((output) => formatCompact(displayPath(output.path), result.input, output)),
         ),
-        warnings: outcomes.flatMap((o) =>
-          o.status === 'converted' ? o.result.warnings.map((w) => `${displayPath(o.item.settings.input)}: ${w}`) : [],
+        warnings: convertedOf(outcomes).flatMap((result) =>
+          result.warnings.map((warning) => `${displayPath(result.label)}: ${warning}`),
         ),
         errors: outcomes.flatMap((o) => (o.status === 'failed' ? [o.error] : [])),
         total,
+        snippets: snippetsOf(outcomes),
       }),
     );
   } catch (error) {
     return interactiveFailure(error);
   }
+}
+
+function convertedOf(outcomes: Outcome[]): JobResult[] {
+  return outcomes.flatMap((outcome) => (outcome.status === 'converted' ? [outcome.result] : []));
+}
+
+/** The --srcset snippets of a batch, in input order, each labelled with its image. */
+function snippetsOf(outcomes: Outcome[]): { label: string; html: string }[] {
+  return convertedOf(outcomes).flatMap((result) =>
+    result.snippet === undefined ? [] : [{ label: displayPath(result.label), html: result.snippet }],
+  );
 }
 
 /** Prints the totals, writes the report if asked, and returns the exit code. */

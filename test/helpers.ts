@@ -126,6 +126,14 @@ export function solid(width: number, height: number, background: Colour, channel
   return sharp({ create: { width, height, channels, background } });
 }
 
+/** A 3-frame animated GIF, 200×100, red, blue then green, shown for 100, 200 and 300 ms. */
+export async function animatedGif(): Promise<Buffer> {
+  const frames = await Promise.all(['red', 'blue', 'green'].map((colour) => solid(200, 100, colour).png().toBuffer()));
+  return sharp(frames, { join: { animated: true } })
+    .gif({ delay: [100, 200, 300], loop: 0 })
+    .toBuffer();
+}
+
 /**
  * Metadata of an image file. Reads through a buffer because libvips caches file loads by path,
  * which would return stale results for a file the CLI has just replaced.

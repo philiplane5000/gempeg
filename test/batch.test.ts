@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { expandInputs, parseList, planBatch, runBatch, totalsOf, writeReport } from '../src/batch.ts';
-import { optionsWithDefaults } from '../src/settings.ts';
 import { noise, startImageServer } from './helpers.ts';
 
 describe('parseList', () => {
@@ -69,18 +68,18 @@ describe('expandInputs', () => {
 });
 
 describe('planBatch', () => {
-  const options = optionsWithDefaults({ out: 'out' });
+  const given = { out: 'out' };
 
   it('gives clashing output names -1, -2, ignoring case', () => {
     const items = planBatch(
       [{ input: 'a/photo.jpg' }, { input: 'b/photo.png' }, { input: 'https://example.com/dam/Photo.webp' }],
-      options,
+      given,
     );
-    expect(items.map((item) => item.target)).toEqual(['out/photo.webp', 'out/photo-1.webp', 'out/Photo-2.webp']);
+    expect(items.map((item) => item.base)).toEqual(['out/photo', 'out/photo-1', 'out/Photo-2']);
   });
 
   it('drops repeated inputs', () => {
-    expect(planBatch([{ input: 'a/photo.jpg' }, { input: './a/photo.jpg' }], options)).toHaveLength(1);
+    expect(planBatch([{ input: 'a/photo.jpg' }, { input: './a/photo.jpg' }], given)).toHaveLength(1);
   });
 
   it('mirrors scanned sub-folders and skips images already inside the output folder', () => {
@@ -89,9 +88,9 @@ describe('planBatch', () => {
         { input: 'site/sub/c.webp', scanned: true, subfolder: 'sub' },
         { input: 'site/optimized/old.webp', scanned: true, subfolder: 'optimized' },
       ],
-      optionsWithDefaults({ out: 'site/optimized' }),
+      { out: 'site/optimized' },
     );
-    expect(items.map((item) => item.target)).toEqual(['site/optimized/sub/c.webp']);
+    expect(items.map((item) => item.base)).toEqual(['site/optimized/sub/c']);
   });
 
   it("uses a list line's preset or width over the batch width", () => {
@@ -102,9 +101,21 @@ describe('planBatch', () => {
         { input: 'c.jpg', preset: 'original' },
         { input: 'd.jpg' },
       ],
-      options,
+      given,
     );
     expect(items.map((item) => item.settings.width)).toEqual([640, 300, undefined, 1920]);
+  });
+
+  it("gives each image the set of its list line's preset or width with --srcset", () => {
+    const items = planBatch(
+      [
+        { input: 'a.jpg', preset: 'card' },
+        { input: 'b.jpg', width: 1200 },
+        { input: 'c.png', preset: 'original' },
+      ],
+      { ...given, srcset: true },
+    );
+    expect(items.map((item) => item.settings.srcset?.widths)).toEqual([[320, 480, 640], [600, 900, 1200], []]);
   });
 });
 
@@ -134,9 +145,9 @@ describe('runBatch', () => {
         { input: `${server.base}/dam/photo.jpg` },
         { input: `${server.base}/page.html` },
       ],
-      optionsWithDefaults({ out: join(dir, 'out') }),
+      { out: join(dir, 'out') },
     );
-    const skipped = items[2]?.target ?? '';
+    const skipped = items[2]?.base ?? '';
     const seen: string[] = [];
 
     const outcomes = await runBatch(items, {
@@ -148,14 +159,19 @@ describe('runBatch', () => {
     expect(seen.sort()).toEqual(['converted', 'failed', 'failed', 'skipped']);
 
     const totals = totalsOf(outcomes);
-    expect(totals).toMatchObject({ files: 4, converted: 1, failed: 2, skipped: 1 });
+    expect(totals).toMatchObject({ images: 4, converted: 1, failed: 2, skipped: 1, written: 1 });
     expect(totals.after).toBeGreaterThan(0);
 
     const reportPath = join(dir, 'report.json');
     await writeReport(reportPath, outcomes, totals);
     const report = JSON.parse(await readFile(reportPath, 'utf8'));
     expect(report.totals).toEqual(totals);
-    expect(report.items[0]).toMatchObject({ input: good, status: 'converted', after: { format: 'webp' } });
+    expect(report.items[0]).toMatchObject({
+      input: good,
+      status: 'converted',
+      before: { format: 'png', width: 120 },
+      outputs: [{ file: join(dir, 'out', 'good.webp'), format: 'webp', width: 120 }],
+    });
     expect(report.items[1]).toMatchObject({
       status: 'failed',
       error: expect.stringContaining('not a supported image'),

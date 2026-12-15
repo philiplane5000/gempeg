@@ -43,7 +43,8 @@ describe('gempeg CLI', () => {
     const { stdout } = await gempeg('--help');
     expect(stdout).toContain('Usage: gempeg');
     expect(stdout).toContain('--preset');
-    expect(stdout).toMatch(/hero-mobile\s+960 px/);
+    expect(stdout).toMatch(/hero-mobile\s+960 px\s+640, 960/);
+    expect(stdout).toMatch(/original\s+JPEG stays JPEG/);
   });
 
   // Tests run the CLI without a terminal, so it must never prompt: no image is an error.
@@ -124,6 +125,46 @@ describe('gempeg CLI', () => {
     expect(stdout).toMatch(/3 images: 3 converted\. .+ \(\d+% smaller\)/);
   });
 
+  it('writes the 320, 480 and 640 versions with --srcset and prints the snippet', async () => {
+    const card = join(dir, 'card.png');
+    await noise(1280, 720).png().toFile(card);
+    const { stdout } = await gempeg(card, '--preset', 'card', '--srcset', '--out', out);
+
+    for (const width of [320, 480, 640]) {
+      expect((await metadataOf(join(out, `card-${width}w.webp`))).width).toBe(width);
+    }
+    expect(stdout).toContain(
+      '<img src="card-640w.webp" srcset="card-320w.webp 320w, card-480w.webp 480w, card-640w.webp 640w" sizes="(max-width: 767px) 100vw, 320px" width="640" height="360" alt="" loading="lazy">',
+    );
+  });
+
+  it('prints a <picture> for an AVIF set, with --widths', async () => {
+    const { stdout } = await gempeg(photo, '--format', 'avif', '--widths', '600,300', '--out', out);
+    expect(stdout).toContain(
+      '<picture>\n  <source type="image/avif" srcset="photo-300w.avif 300w, photo-600w.avif 600w"',
+    );
+    expect((await metadataOf(join(out, 'photo-600w.webp'))).width).toBe(600);
+  });
+
+  it("keeps each input's format with --format original", async () => {
+    const shots = join(dir, 'shots');
+    await mkdir(shots);
+    await noise(300, 200).jpeg().toFile(join(shots, 'a.jpg'));
+    await noise(300, 200).png().toFile(join(shots, 'b.png'));
+
+    const { stdout } = await gempeg(shots, '--format', 'original', '--out', out);
+    expect((await metadataOf(join(out, 'a.jpg'))).format).toBe('jpeg');
+    expect((await metadataOf(join(out, 'b.png'))).format).toBe('png');
+    expect(stdout).toContain('2 images: 2 converted.');
+  });
+
+  it('rejects --widths that are not whole numbers in range', async () => {
+    await expect(gempeg(photo, '--widths', '320,abc', '--out', out)).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('--widths must be whole numbers from 1 to 16383'),
+    });
+  });
+
   it('explains a missing file and a file that is not an image', async () => {
     await expect(gempeg(join(dir, 'nope.jpg'), '--out', out)).rejects.toMatchObject({
       code: 1,
@@ -183,7 +224,7 @@ describe('gempeg CLI with URLs', () => {
     expect((await metadataOf(join(listOut, 'photo.webp'))).width).toBe(64); // card is 640, never upscaled
     expect((await metadataOf(join(listOut, 'photo-1.webp'))).width).toBe(32);
     const json = JSON.parse(await readFile(report, 'utf8'));
-    expect(json.totals).toMatchObject({ files: 3, converted: 2, failed: 1 });
+    expect(json.totals).toMatchObject({ images: 3, converted: 2, failed: 1, written: 2 });
   });
 
   it('explains a URL that is not an image', async () => {

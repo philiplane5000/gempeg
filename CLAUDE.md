@@ -13,15 +13,16 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
 - Use ESM and TypeScript with erasable syntax only (no enums, namespaces or parameter properties), so `node src/cli.ts` runs without a build. Import local files with the `.ts` extension.
 - Prefer Node built-ins (`fetch`, `util.styleText`, `fs`) over new dependencies.
 - Keep the layers separate:
-  - `presets.ts` holds the encoder settings and width presets.
-  - `convert.ts` takes a Buffer plus options and returns a Buffer plus info. It does no file or network I/O.
+  - `presets.ts` holds each format's encoder settings, the format choices as prompts and `--help` describe them, and the width presets with their `--srcset` widths and `sizes`.
+  - `convert.ts` takes a Buffer plus options (one format, one width) and returns a Buffer plus info. It does no file or network I/O.
   - `sources.ts` turns paths and http(s) URLs into Buffers. Downloads use `fetch` with a timeout, size cap and content-type check. It also derives output names, from the file name or the URL path.
-  - `output.ts` writes the output files. `version.ts` reads the version from `package.json`, for `--version` and the download `User-Agent`.
+  - `output.ts` names and writes the output files: the format `original` resolves to (by the input's extension), `<name>.<ext>` or `<name>-<width>w.<ext>` in a set, and the planned files. A set is written all or nothing. `version.ts` reads the version from `package.json`, for `--version` and the download `User-Agent`.
+  - `snippet.ts` builds the `<img srcset sizes>` or `<picture>` markup for a set. It's pure string building.
   - `report.ts` formats results, warnings and errors (`util.styleText`, which drops colour when the output isn't a terminal).
   - `prompts.ts` is the only file that imports `@clack/prompts`: the questions, spinner, result note and outro.
   - `settings.ts` holds `Given` (what flags supplied) and `Settings` (everything a conversion needs), plus `withDefaults()`.
-  - `job.ts` runs one conversion from `Settings`: read, convert, write.
-  - `batch.ts` handles several images: it expands folders and lists (`expandInputs`, `parseList`), plans unique output paths (`planBatch`), runs them in parallel (`runBatch`), and produces totals and the JSON report.
+  - `job.ts` runs one conversion from `Settings`: read, convert into one file or a set (widths fitted to the input, plus a WebP fallback for AVIF), write, and build the snippet.
+  - `batch.ts` handles several images: it expands folders and lists (`expandInputs`, `parseList`), resolves each image's settings and a unique output base (`planBatch`, from `Given`, so a list line's preset decides its set), runs them in parallel (`runBatch`), and produces totals and the JSON report.
   - `cli.ts` wires commander, the prompts and the output together. It runs single-image mode for one file or URL, and batch mode for anything more, or with `--list` or `--report`. Exit codes: 0 done or declined, 1 error (in a batch, any failed image), 130 Ctrl-C.
 - Flags and prompts build the same `Settings`. Prompts only ask for values the flags left out (commander's `getOptionValueSource()` tells a typed flag from a default), and nothing prompts without a TTY or with `--yes`.
 - Prompt tests drive Clack through in-memory streams with `fakeTerminal()` in `test/helpers.ts`, inside a temp folder they `chdir` into (Vitest uses `pool: 'forks'` for that). To try the real terminal flow, run `pnpm dev` with no arguments.
@@ -29,6 +30,8 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
 - sharp 0.35 doesn't export `sharp/package.json`. Use `sharp.versions` instead.
 - sharp's ESM types export named types (`import sharp, { type Sharp } from 'sharp'`), and there's no `sharp.` type namespace. The colour type isn't exported, so use a plain `{ r, g, b, alpha }` shape.
 - libvips caches file loads by path, so reading a file that was just replaced can return the old image. Read files into a Buffer first: the CLI does, and tests use `metadataOf()` from `test/helpers.ts`.
+- Loaded with `animated: true`, an animation is one tall image of stacked frames (`pageHeight` is one frame). Formats that can't animate (AVIF, JPEG, PNG) would write that whole strip, so `convert.ts` loads only the first frame for them.
+- sharp reports AVIF as `heif` with `compression: 'av1'`. `convert.ts` labels it `avif`.
 
 ## Commands
 

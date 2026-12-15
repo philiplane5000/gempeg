@@ -4,22 +4,22 @@ import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { styleText } from 'node:util';
 import * as clack from '@clack/prompts';
-import { outputPath } from './output.ts';
+import { describeTargets, outputBase, plannedTargets } from './output.ts';
 import {
-  CUSTOM_QUALITY,
   DEFAULT_FORMAT,
   DEFAULT_OUT_DIR,
   DEFAULT_PRESET,
+  FORMAT_CHOICES,
+  MAX_WIDTH,
   OUTPUT_FORMATS,
   type OutputFormat,
-  WEBP_SETTINGS,
   WIDTH_PRESET_NAMES,
   WIDTH_PRESETS,
   type WidthPreset,
 } from './presets.ts';
 import { displayPath } from './report.ts';
-import { type Given, type Options, optionsWithDefaults, type Settings, withDefaults } from './settings.ts';
-import { isImagePath, isUrl, sourceName } from './sources.ts';
+import { type Given, type Settings, withDefaults } from './settings.ts';
+import { isImagePath, isUrl } from './sources.ts';
 
 /** Where prompts read keys and draw. Defaults to the terminal; tests pass their own streams and folder. */
 export interface Terminal {
@@ -36,8 +36,6 @@ export class Cancelled extends Error {
     this.name = 'Cancelled';
   }
 }
-
-const FORMAT_LABELS: Record<OutputFormat, string> = { webp: 'WebP' };
 
 /**
  * Asks, in order, for whatever `given` leaves out: source, format, "optimize for web" (or quality and
@@ -91,12 +89,17 @@ export async function askForSettings(given: Given, terminal: Terminal = {}): Pro
   if (await askOptions(answers, io)) asked = true;
 
   const settings = withDefaults({ ...answers, input });
-  const target = outputPath(settings.out, sourceName(settings.input), settings.format);
+  const base = outputBase(settings.out, settings.input);
+  const existing = settings.overwrite ? [] : plannedTargets(settings, base).filter((target) => existsSync(target));
 
-  if (!settings.overwrite && existsSync(target)) {
+  if (existing.length > 0) {
+    const first = displayPath(existing[0] ?? '');
     const replace = answer(
       await clack.confirm({
-        message: `${displayPath(target)} already exists. Replace it?`,
+        message:
+          existing.length === 1
+            ? `${first} already exists. Replace it?`
+            : `${first} and ${existing.length - 1} more already exist. Replace them?`,
         initialValue: false,
         ...io,
       }),
@@ -106,7 +109,7 @@ export async function askForSettings(given: Given, terminal: Terminal = {}): Pro
   } else if (asked) {
     const go = answer(
       await clack.confirm({
-        message: `Convert ${displayPath(settings.input)} → ${displayPath(target)}?`,
+        message: `Convert ${displayPath(settings.input)} → ${describeTargets(settings, displayPath(base))}?`,
         initialValue: true,
         ...io,
       }),
@@ -129,53 +132,70 @@ async function askOptions(
   if (answers.format === undefined && OUTPUT_FORMATS.length > 1) {
     asked = true;
     answers.format = answer(
-      await clack.select({
+      await clack.select<OutputFormat>({
         message: 'Output format',
-        options: OUTPUT_FORMATS.map((format) => ({ value: format, label: FORMAT_LABELS[format] })),
+        options: OUTPUT_FORMATS.map((format) => ({
+          value: format,
+          label: FORMAT_CHOICES[format].label,
+          hint: FORMAT_CHOICES[format].note,
+        })),
         initialValue: DEFAULT_FORMAT,
         ...io,
       }),
     );
   }
+  const format = FORMAT_CHOICES[answers.format ?? DEFAULT_FORMAT];
 
   if (answers.quality === undefined && answers.keepMetadata === undefined) {
     asked = true;
     const optimize = answer(
       await clack.confirm({
-        message: `Optimize for web? (quality ${WEBP_SETTINGS.quality}, metadata removed)`,
+        message: `Optimize for web? (${format.web}, metadata removed)`,
         initialValue: true,
         ...io,
       }),
     );
     if (!optimize) {
-      const quality = answer(
-        await clack.text({
-          message: 'Quality (1–100)',
-          placeholder: String(CUSTOM_QUALITY),
-          defaultValue: String(CUSTOM_QUALITY),
-          validate: (value) => validateWholeNumber(value, 1, 100),
-          ...io,
-        }),
-      );
-      answers.quality = Number(quality);
+      // PNG's quality only sets its palette, so not optimizing means full colour (lossless): nothing to ask.
+      answers.quality =
+        answers.format === 'png'
+          ? format.customQuality
+          : Number(
+              answer(
+                await clack.text({
+                  message: 'Quality (1–100)',
+                  placeholder: String(format.customQuality),
+                  defaultValue: String(format.customQuality),
+                  validate: (value) => validateWholeNumber(value, 1, 100),
+                  ...io,
+                }),
+              ),
+            );
       answers.keepMetadata = answer(
         await clack.confirm({ message: 'Keep metadata (EXIF, XMP and colour profile)?', initialValue: true, ...io }),
       );
     }
   }
 
-  if (askWidth && answers.width === undefined && answers.preset === undefined) {
+  // --widths fixes the set, so there is no width to ask for.
+  const responsive = answers.srcset === true || answers.widths !== undefined;
+  if (askWidth && answers.width === undefined && answers.preset === undefined && answers.widths === undefined) {
     asked = true;
     const choice = answer(
       await clack.select<WidthPreset | 'custom'>({
         message: `How will the ${noun} be used?`,
         options: [
-          ...WIDTH_PRESET_NAMES.map((name) => ({
-            value: name,
-            label: presetLabel(name),
-            hint: WIDTH_PRESETS[name].slot,
-          })),
-          { value: 'custom', label: 'Custom width', hint: 'twice the displayed width in CSS px' },
+          // A set needs widths, so `original` (one size) isn't offered with --srcset.
+          ...WIDTH_PRESET_NAMES.filter((name) => !responsive || WIDTH_PRESETS[name].srcset !== undefined).map(
+            (name) => ({ value: name, label: presetLabel(name, responsive), hint: WIDTH_PRESETS[name].slot }),
+          ),
+          {
+            value: 'custom',
+            label: 'Custom width',
+            hint: responsive
+              ? 'twice the displayed width; the set adds ½ and ¾ of it'
+              : 'twice the displayed width in CSS px',
+          },
         ],
         initialValue: DEFAULT_PRESET,
         ...io,
@@ -186,7 +206,7 @@ async function askOptions(
         await clack.text({
           message: 'Maximum width in px',
           placeholder: 'e.g. 1200',
-          validate: (value) => validateWholeNumber(value, 1, 16383, { required: true }),
+          validate: (value) => validateWholeNumber(value, 1, MAX_WIDTH, { required: true }),
           ...io,
         }),
       );
@@ -218,21 +238,20 @@ export async function askForBatchOptions(
   given: Given,
   { count, allSized }: { count: number; allSized: boolean },
   terminal: Terminal = {},
-): Promise<{ options: Options; asked: boolean }> {
+): Promise<{ given: Given; asked: boolean }> {
   const io = { input: terminal.input, output: terminal.output };
   clack.log.info(`${count} ${count === 1 ? 'image' : 'images'} to convert`, io);
   const answers: Given = { ...given };
   const asked = await askOptions(answers, io, { askWidth: !allSized, noun: 'images' });
-  return { options: optionsWithDefaults(answers), asked };
+  return { given: answers, asked };
 }
 
 /** Yes replaces the existing output files; No skips those images. */
 export async function askReplaceExisting(existing: number, total: number, terminal: Terminal = {}): Promise<boolean> {
   const io = { input: terminal.input, output: terminal.output };
-  const files = existing === 1 ? 'file already exists' : 'files already exist';
   return answer(
     await clack.confirm({
-      message: `${existing} of ${total} output ${files}. Replace them? (No skips them)`,
+      message: `Output files already exist for ${existing} of ${total} images. Replace them? (No skips those images)`,
       initialValue: false,
       ...io,
     }),
@@ -247,16 +266,32 @@ export async function confirmBatch(count: number, out: string, terminal: Termina
   );
 }
 
-/** The batch summary: one line per saved file, then problems, then the totals. */
+/**
+ * The batch summary: one line per saved file, then problems, then the totals. Snippets come last,
+ * outside Clack's frame so they copy cleanly, each under a comment naming its image.
+ */
 export function showBatchResult(
-  { lines, errors, warnings, total }: { lines: string[]; errors: string[]; warnings: string[]; total: string },
+  {
+    lines,
+    errors,
+    warnings,
+    total,
+    snippets = [],
+  }: {
+    lines: string[];
+    errors: string[];
+    warnings: string[];
+    total: string;
+    snippets?: { label: string; html: string }[];
+  },
   terminal: Terminal = {},
 ): void {
   const opts = { output: terminal.output };
   if (lines.length > 0) clack.note(lines.join('\n'), `Saved ${lines.length}`, opts);
   for (const warning of warnings) clack.log.warn(warning, opts);
   for (const error of errors) clack.log.error(error, opts);
-  clack.outro(total, opts);
+  clack.outro(snippets.length > 0 ? `${total} Paste these where the images go:` : total, opts);
+  for (const { label, html } of snippets) write(`\n<!-- ${label} -->\n${html}\n`, terminal);
 }
 
 /** Runs `task` behind a spinner. The task can change the spinner's message as it goes. */
@@ -282,11 +317,18 @@ export function begin(terminal: Terminal = {}): void {
   clack.intro(styleText('inverse', ' GEMpeg '), { output: terminal.output });
 }
 
-export function showResult(summary: string, warnings: string[], terminal: Terminal = {}): void {
+/** One image's summary: a line per saved file, warnings, then any snippet, outside Clack's frame so it copies cleanly. */
+export function showResult(
+  lines: string[],
+  warnings: string[],
+  snippet: string | undefined,
+  terminal: Terminal = {},
+): void {
   const opts = { output: terminal.output };
-  clack.note(summary, 'Saved', opts);
+  clack.note(lines.join('\n'), lines.length === 1 ? 'Saved' : `Saved ${lines.length} files`, opts);
   for (const warning of warnings) clack.log.warn(warning, opts);
-  clack.outro('Done', opts);
+  clack.outro(snippet === undefined ? 'Done' : 'Done. Paste this where the image goes:', opts);
+  if (snippet !== undefined) write(`\n${snippet}\n`, terminal);
 }
 
 export function showError(message: string, terminal: Terminal = {}): void {
@@ -303,6 +345,11 @@ export function showCancelled(terminal: Terminal = {}): void {
 /** After the user answers No to the final confirmation or to replacing a file. */
 export function showDeclined(terminal: Terminal = {}): void {
   clack.outro('Nothing was converted.', { output: terminal.output });
+}
+
+/** Plain text after the outro, without Clack's frame. */
+function write(text: string, terminal: Terminal): void {
+  (terminal.output ?? process.stdout).write(text);
 }
 
 /** Unwraps a prompt's answer, turning Clack's cancel symbol into a Cancelled error. */
@@ -324,8 +371,10 @@ function firstImageIn(folder: string): string | undefined {
   }
 }
 
-function presetLabel(name: WidthPreset): string {
-  const { width } = WIDTH_PRESETS[name];
+/** `card (640 px)`, or with --srcset the set's widths: `card (320, 480, 640 px)` */
+function presetLabel(name: WidthPreset, responsive: boolean): string {
+  const { width, srcset } = WIDTH_PRESETS[name];
+  if (responsive && srcset !== undefined) return `${name} (${srcset.join(', ')} px)`;
   return width === undefined ? name : `${name} (${width} px)`;
 }
 
