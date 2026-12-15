@@ -58,12 +58,12 @@ Done when `pnpm dev` with no arguments, pressing Enter at every prompt, converts
 
 ## Session 4: URL input
 
-- [ ] `src/sources.ts` accepts only http(s). It uses `fetch` with `AbortSignal.timeout(30_000)` and follows redirects
-- [ ] Reject anything that isn't `image/*`. Parse the media type, because www.gia.edu sends `image/jpeg;charset=ISO-8859-1`. Stop at 50 MB
-- [ ] Send `Accept: image/jpeg,image/png,image/*;q=0.8` so CDNs return the original format, not their own WebP
-- [ ] Take the file name from the URL path, decoded and made safe. Add `-1`, `-2` on clashes, and fall back to `image-<hash>`
-- [ ] Tests against a local `node:http` server: redirect, 404, wrong content type, too large, timeout
-- [ ] Source prompt: offer "a web address (URL)" next to the file picker. Session 3 asks only for a local file
+- [x] `src/sources.ts` accepts only http(s). It uses `fetch` with `AbortSignal.timeout(30_000)` and follows redirects. Other schemes such as `ftp://` get a clear error
+- [x] Reject anything that isn't `image/*`. Parse the media type, because www.gia.edu sends `image/jpeg;charset=ISO-8859-1`. Stop at 50 MiB, by declared or streamed size. Exception: `application/octet-stream` (and `binary/`) is let through, and sharp checks the bytes
+- [x] Send `Accept: image/jpeg,image/png,image/*;q=0.8` so CDNs return the original format, not their own WebP. Also sends `User-Agent: gempeg/<version>`
+- [x] Take the file name from the URL path (the address asked for, not where it redirected), decoded and made safe, and fall back to `image-<hash>`. Adding `-1`, `-2` on clashes needs several inputs, so it moved to session 5
+- [x] Tests against a local `node:http` server: redirect, 404, wrong content type, too large, timeout, plus connection refused and octet-stream
+- [x] Source prompt: "Where is the image?" offers a file on this computer (the default) or a web address. The spinner shows "Downloading…" before "Converting…"
 
 Done when `pnpm dev https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_YMAL-3.jpg --preset card --yes` writes a WebP.
 
@@ -71,6 +71,7 @@ Done when `pnpm dev https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_
 
 - [ ] Accept many inputs at once: files, folders (recursive, matched by image extension), URLs, and `--list <file>`
 - [ ] In a `--list` file, each line is a URL or path, optionally followed by a preset or a width. Lines starting with `#` are comments. See `examples/gia-homepage.txt`
+- [ ] When two inputs would write the same output name, add `-1`, `-2` (moved from session 4)
 - [ ] Cap concurrency at `os.availableParallelism()`. One failure doesn't stop the batch, but the exit code is 1 if anything failed
 - [ ] Print totals: files, bytes before and after, percent saved. Optionally write `--report <file>.json`
 
@@ -104,11 +105,12 @@ Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm li
 
 ## Session log
 
-| Date       | Session     | Notes                                                                                                                                                                                                                                                                                                |
-| ---------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-15 | 0: plan     | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md).                                                                                                                                                                 |
-| 2026-12-15 | 0: rename   | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12).                                                                                                                                              |
-| 2026-12-15 | 0: command  | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9).                                                                                                                                                                                                 |
-| 2026-12-15 | 1: scaffold | Pinned sharp 0.35.6, @clack/prompts 1.9.0 and commander 15.1.0. Dev: TypeScript 7.0.2, Vitest 5.1.2, Biome 2.6.11, @types/node 26.6.12. The `gempeg` CLI prints help and its version, with 3 smoke tests. Biome formats Markdown too, so it aligned the docs' tables.                                |
-| 2026-12-15 | 2: core     | Local file → WebP through the web pipeline, with presets, `--width`, `--quality`, `--out` and `--overwrite`. 28 tests. On the real G&G banner: 2815×1435, 375 KiB → 1920×979, 103 KiB (72% smaller), matching SITE-AUDIT.md.                                                                         |
-| 2026-12-15 | 3: prompts  | Clack flow, plus the `src/settings.ts` options shared with flags and the `src/job.ts` runner. 46 tests: the prompts run through `fakeTerminal()` streams. Checked in a real pseudo-terminal (Python `pty`): Enter ×5 converts, a re-run defaults "Replace it?" to No (exit 0), and Ctrl-C exits 130. |
+| Date       | Session     | Notes                                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-15 | 0: plan     | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md).                                                                                                                                                                                                                     |
+| 2026-12-15 | 0: rename   | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12).                                                                                                                                                                                                  |
+| 2026-12-15 | 0: command  | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9).                                                                                                                                                                                                                                                     |
+| 2026-12-15 | 1: scaffold | Pinned sharp 0.35.6, @clack/prompts 1.9.0 and commander 15.1.0. Dev: TypeScript 7.0.2, Vitest 5.1.2, Biome 2.6.11, @types/node 26.6.12. The `gempeg` CLI prints help and its version, with 3 smoke tests. Biome formats Markdown too, so it aligned the docs' tables.                                                                                    |
+| 2026-12-15 | 2: core     | Local file → WebP through the web pipeline, with presets, `--width`, `--quality`, `--out` and `--overwrite`. 28 tests. On the real G&G banner: 2815×1435, 375 KiB → 1920×979, 103 KiB (72% smaller), matching SITE-AUDIT.md.                                                                                                                             |
+| 2026-12-15 | 3: prompts  | Clack flow, plus the `src/settings.ts` options shared with flags and the `src/job.ts` runner. 46 tests: the prompts run through `fakeTerminal()` streams. Checked in a real pseudo-terminal (Python `pty`): Enter ×5 converts, a re-run defaults "Replace it?" to No (exit 0), and Ctrl-C exits 130.                                                     |
+| 2026-12-15 | 4: urls     | http(s) downloads through `fetch`, with a 30 s timeout, a 50 MiB cap, a content-type check and names taken from the URL, plus the URL choice in the prompts. 69 tests, using a local test server. On www.gia.edu: the YMAL card 22 → 2.9 KiB; the 372 KiB article WebP → 21 KiB at `content`; a 404 and an HTML page both explain themselves and exit 1. |

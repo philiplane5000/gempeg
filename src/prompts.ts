@@ -19,7 +19,7 @@ import {
 } from './presets.ts';
 import { displayPath } from './report.ts';
 import { type Given, type Settings, withDefaults } from './settings.ts';
-import { sourceName } from './sources.ts';
+import { isUrl, sourceName } from './sources.ts';
 
 /** Where prompts read keys and draw. Defaults to the terminal; tests pass their own streams and folder. */
 export interface Terminal {
@@ -51,20 +51,42 @@ export async function askForSettings(given: Given, terminal: Terminal = {}): Pro
   const answers: Given = { ...given };
   let asked = false;
 
-  // The picker returns an absolute path: kept as is for reading, shortened only for display.
-  // It starts on the folder's first image, so Enter picks an image even when sub-folders sort first.
   let input = given.input;
   if (input === undefined) {
     asked = true;
-    input = answer(
-      await clack.path({
-        message: 'Which image do you want to convert?',
-        root: cwd,
-        initialValue: firstImageIn(cwd),
-        validate: validateImageFile,
+    const where = answer(
+      await clack.select<'file' | 'url'>({
+        message: 'Where is the image?',
+        options: [
+          { value: 'file', label: 'A file on this computer' },
+          { value: 'url', label: 'A web address (URL)' },
+        ],
+        initialValue: 'file',
         ...io,
       }),
     );
+    if (where === 'url') {
+      input = answer(
+        await clack.text({
+          message: 'Image address (URL)',
+          placeholder: 'https://www.gia.edu/dam/…',
+          validate: validateUrl,
+          ...io,
+        }),
+      ).trim();
+    } else {
+      // The picker returns an absolute path: kept as is for reading, shortened only for display.
+      // It starts on the folder's first image, so Enter picks an image even when sub-folders sort first.
+      input = answer(
+        await clack.path({
+          message: 'Which image do you want to convert?',
+          root: cwd,
+          initialValue: firstImageIn(cwd),
+          validate: validateImageFile,
+          ...io,
+        }),
+      );
+    }
   }
 
   if (answers.format === undefined && OUTPUT_FORMATS.length > 1) {
@@ -175,12 +197,17 @@ export async function askForSettings(given: Given, terminal: Terminal = {}): Pro
   return settings;
 }
 
-/** Runs `task` behind a spinner. */
-export async function withSpinner<T>(message: string, done: string, task: () => Promise<T>, terminal: Terminal = {}) {
+/** Runs `task` behind a spinner. The task can change the spinner's message as it goes. */
+export async function withSpinner<T>(
+  message: string,
+  done: string,
+  task: (update: (message: string) => void) => Promise<T>,
+  terminal: Terminal = {},
+) {
   const spin = clack.spinner({ output: terminal.output });
   spin.start(message);
   try {
-    const result = await task();
+    const result = await task((next) => spin.message(next));
     spin.stop(done);
     return result;
   } catch (error) {
@@ -253,6 +280,11 @@ function validateImageFile(value: string | undefined): string | undefined {
     return 'Pick a JPEG, PNG, WebP, AVIF, GIF, TIFF or SVG file.';
   }
   return undefined;
+}
+
+function validateUrl(value: string | undefined): string | undefined {
+  const url = value?.trim() ?? '';
+  return isUrl(url) && URL.canParse(url) ? undefined : 'Enter an address starting with http:// or https://.';
 }
 
 function validateWholeNumber(

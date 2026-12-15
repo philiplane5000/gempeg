@@ -1,8 +1,9 @@
 import { type ConvertResult, convert } from './convert.ts';
 import { describeError } from './errors.ts';
 import { outputPath, writeOutput } from './output.ts';
+import { displayPath } from './report.ts';
 import type { Settings } from './settings.ts';
-import { readSource, type Source } from './sources.ts';
+import { isUrl, readSource, type Source } from './sources.ts';
 
 export interface JobResult {
   source: Source;
@@ -11,9 +12,16 @@ export interface JobResult {
   result: ConvertResult;
 }
 
-/** Reads, converts and writes one image. The same for flags and prompts. */
-export async function convertFile(settings: Settings): Promise<JobResult> {
+export interface JobHooks {
+  /** Called as the job moves to a new step, e.g. to update a spinner. */
+  onStep?: (message: string) => void;
+}
+
+/** Reads or downloads, converts and writes one image. The same for flags and prompts. */
+export async function convertFile(settings: Settings, { onStep }: JobHooks = {}): Promise<JobResult> {
+  if (isUrl(settings.input)) onStep?.(`Downloading ${settings.input}`);
   const source = await readSource(settings.input);
+  onStep?.(`Converting ${displayPath(source.label)}`);
   const result = await convert(source.data, {
     format: settings.format,
     width: settings.width,

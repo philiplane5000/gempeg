@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { metadataOf, noise } from './helpers.ts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { metadataOf, noise, startImageServer } from './helpers.ts';
 
 const execFileAsync = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -120,6 +120,38 @@ describe('gempeg CLI', () => {
     await expect(gempeg(notes, '--out', out)).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining('not a supported image'),
+    });
+  });
+});
+
+describe('gempeg CLI with URLs', () => {
+  let server: Awaited<ReturnType<typeof startImageServer>>;
+  let dir: string;
+  let out: string;
+
+  beforeAll(async () => {
+    server = await startImageServer();
+    dir = await mkdtemp(join(tmpdir(), 'gempeg-url-test-'));
+    out = join(dir, 'optimized');
+  });
+
+  afterAll(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('downloads and converts an image from a URL', async () => {
+    const url = `${server.base}/dam/photo.jpg`;
+    const { stdout } = await gempeg(url, '--out', out, '--yes');
+
+    expect(stdout).toContain(`${url} → ${join(out, 'photo.webp')}`);
+    expect((await metadataOf(join(out, 'photo.webp'))).format).toBe('webp');
+  });
+
+  it('explains a URL that is not an image', async () => {
+    await expect(gempeg(`${server.base}/page.html`, '--out', out)).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('not an image: the server sent text/html'),
     });
   });
 });

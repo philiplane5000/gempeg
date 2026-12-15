@@ -28,6 +28,7 @@ describe('askForSettings', () => {
   it('uses the web defaults when every question is answered with Enter', async () => {
     const t = fakeTerminal();
     const settings = askForSettings({}, { ...t.terminal, cwd: dir });
+    await t.answer('Where is the image?', KEY.enter);
     await t.answer('Which image do you want to convert?', KEY.enter);
     await t.answer('Optimize for web?', KEY.enter);
     await t.answer('How will the image be used?', KEY.enter);
@@ -52,7 +53,7 @@ describe('askForSettings', () => {
     await t.answer('Convert photo.jpg → web/photo.webp?', KEY.enter);
 
     expect(await settings).toMatchObject({ input: 'photo.jpg', width: 640, out: 'web' });
-    expect(t.screen()).not.toContain('Which image');
+    expect(t.screen()).not.toContain('Where is the image?');
     expect(t.screen()).not.toContain('How will the image be used?');
     expect(t.screen()).not.toContain('Output folder');
   });
@@ -84,10 +85,25 @@ describe('askForSettings', () => {
     expect(settings).toMatchObject({ width: 640, quality: 75, out: 'x' });
   });
 
+  it('takes a URL instead of a file, and rejects one that is not http(s)', async () => {
+    const url = 'https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_YMAL-3.jpg';
+    const t = fakeTerminal();
+    const settings = askForSettings({ preset: 'card', quality: 80, out: 'optimized' }, t.terminal);
+    await t.answer('Where is the image?', KEY.down, KEY.enter);
+    await t.answer('Image address (URL)', 'ftp://x', KEY.enter);
+    await t.answer('Enter an address starting with http:// or https://', KEY.backspace.repeat(7), url, KEY.enter);
+    // The question is wider than the fake terminal, so Clack wraps it after the arrow.
+    await t.answer(`Convert ${url} →`, KEY.enter);
+
+    expect(await settings).toMatchObject({ input: url, width: 640 });
+    expect(t.screen()).toContain('optimized/GIA-Diamond-Side-View_216x122_YMAL-3.webp?');
+  });
+
   it('starts the file picker on the first image, so Enter skips folders that sort first', async () => {
     await mkdir(join(dir, 'a-folder'));
     const t = fakeTerminal();
     const settings = askForSettings({ preset: 'hero', quality: 80, out: 'optimized' }, { ...t.terminal, cwd: dir });
+    await t.answer('Where is the image?', KEY.enter);
     await t.answer('Which image do you want to convert?', KEY.enter);
     await t.answer('Convert', KEY.enter);
 
@@ -104,6 +120,7 @@ describe('askForSettings', () => {
 
     const t = fakeTerminal();
     const settings = askForSettings({ preset: 'hero', quality: 80, out: 'optimized' }, { ...t.terminal, cwd: gallery });
+    await t.answer('Where is the image?', KEY.enter);
     await t.answer('Which image do you want to convert?', KEY.enter);
     await t.answer('That is a folder', KEY.tab, KEY.enter);
     await t.answer('Convert', KEY.enter);
@@ -138,7 +155,7 @@ describe('askForSettings', () => {
   it('throws Cancelled on Ctrl-C', async () => {
     const t = fakeTerminal();
     const settings = askForSettings({}, { ...t.terminal, cwd: dir });
-    await t.answer('Which image do you want to convert?', KEY.ctrlC);
+    await t.answer('Where is the image?', KEY.ctrlC);
     await expect(settings).rejects.toBeInstanceOf(Cancelled);
   });
 });

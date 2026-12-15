@@ -45,8 +45,10 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
 
 ## D5. Downloads: Node's built-in `fetch`
 
-- There's no HTTP library. A download uses `AbortSignal.timeout`, rejects anything that isn't `image/*`, and stops reading at a size cap.
-- It sends an `Accept` header that asks for JPEG or PNG, so a CDN that negotiates formats returns the original file rather than its own lossy WebP. www.gia.edu doesn't negotiate today (see `SITE-AUDIT.md`), but other hosts may.
+- There's no HTTP library. A download uses `AbortSignal.timeout` (30 s, download included), rejects anything that isn't `image/*`, and stops at 50 MiB, whether the size is declared up front or only shows while streaming.
+- `application/octet-stream` is the one non-image type let through, because some storage services label every file with it. sharp then checks the bytes and reports "not a supported image" when they aren't one.
+- It sends an `Accept` header that asks for JPEG or PNG, so a CDN that negotiates formats returns the original file rather than its own lossy WebP. www.gia.edu doesn't negotiate today (see `SITE-AUDIT.md`), but other hosts may. The `User-Agent` is `gempeg/<version>` and carries no personal details.
+- The output file name comes from the URL that was asked for, not where it redirected, so it matches what the user typed.
 
 ## D6. Language and build: TypeScript 7 plus Node type stripping
 

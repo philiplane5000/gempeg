@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
 import { Command, InvalidArgumentError, Option } from 'commander';
 import { describeError } from './errors.ts';
 import { convertFile } from './job.ts';
@@ -26,6 +25,7 @@ import {
 } from './prompts.ts';
 import { displayPath, formatError, formatResult, formatWarning } from './report.ts';
 import { type Given, withDefaults } from './settings.ts';
+import { VERSION } from './version.ts';
 
 interface CliOptions {
   format: OutputFormat;
@@ -37,11 +37,6 @@ interface CliOptions {
   overwrite?: boolean;
   yes?: boolean;
 }
-
-// package.json sits one level up from both src/cli.ts (dev) and dist/cli.js (build).
-const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-  version: string;
-};
 
 function wholeNumber(label: string, min: number, max: number) {
   return (value: string): number => {
@@ -68,9 +63,9 @@ const presetHelp = [
 const program = new Command()
   .name('gempeg')
   .description('Convert and resize images into web-optimized files, WebP by default.')
-  .version(version, '-v, --version', 'print the version')
+  .version(VERSION, '-v, --version', 'print the version')
   .helpOption('-h, --help', 'show this help')
-  .argument('[file]', 'image to convert: JPEG, PNG, WebP, AVIF, GIF, TIFF or SVG')
+  .argument('[image]', 'file or http(s) URL of the image: JPEG, PNG, WebP, AVIF, GIF, TIFF or SVG')
   .addOption(new Option('-f, --format <format>', 'output format').choices(OUTPUT_FORMATS).default(DEFAULT_FORMAT))
   .addOption(
     new Option('-p, --preset <name>', 'width preset, listed below').choices(WIDTH_PRESET_NAMES).default(DEFAULT_PRESET),
@@ -108,7 +103,7 @@ async function runPlain(given: Given): Promise<number> {
   if (given.input === undefined) {
     console.error(
       formatError(
-        'No image given. Pass a file (gempeg photo.jpg), or run gempeg in a terminal to be asked. See gempeg --help.',
+        'No image given. Pass a file or URL (gempeg photo.jpg), or run gempeg in a terminal to be asked. See gempeg --help.',
       ),
     );
     return 1;
@@ -133,8 +128,8 @@ async function runInteractive(given: Given): Promise<number> {
       showDeclined();
       return 0;
     }
-    const { target, result } = await withSpinner(`Converting ${displayPath(settings.input)}`, 'Converted', () =>
-      convertFile(settings),
+    const { target, result } = await withSpinner(`Converting ${displayPath(settings.input)}`, 'Converted', (update) =>
+      convertFile(settings, { onStep: update }),
     );
     showResult(formatResult(displayPath(settings.input), displayPath(target), result), result.warnings);
     return 0;

@@ -15,7 +15,8 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
 - Keep the layers separate:
   - `presets.ts` holds the encoder settings and width presets.
   - `convert.ts` takes a Buffer plus options and returns a Buffer plus info. It does no file or network I/O.
-  - `sources.ts` turns paths and URLs into Buffers. `output.ts` names and writes the output files.
+  - `sources.ts` turns paths and http(s) URLs into Buffers. Downloads use `fetch` with a timeout, size cap and content-type check. It also derives output names, from the file name or the URL path.
+  - `output.ts` writes the output files. `version.ts` reads the version from `package.json`, for `--version` and the download `User-Agent`.
   - `report.ts` formats results, warnings and errors (`util.styleText`, which drops colour when the output isn't a terminal).
   - `prompts.ts` is the only file that imports `@clack/prompts`: the questions, spinner, result note and outro.
   - `settings.ts` holds `Given` (what flags supplied) and `Settings` (everything a conversion needs), plus `withDefaults()`.
@@ -23,7 +24,7 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
   - `cli.ts` wires commander, the prompts and the output together. Exit codes: 0 done or declined, 1 error, 130 Ctrl-C.
 - Flags and prompts build the same `Settings`. Prompts only ask for values the flags left out (commander's `getOptionValueSource()` tells a typed flag from a default), and nothing prompts without a TTY or with `--yes`.
 - Prompt tests drive Clack through in-memory streams with `fakeTerminal()` in `test/helpers.ts`, inside a temp folder they `chdir` into (Vitest uses `pool: 'forks'` for that). To try the real terminal flow, run `pnpm dev` with no arguments.
-- Tests generate their images with sharp at run time, and URL tests use a local `node:http` server. Don't commit downloaded site images or other large binaries.
+- Tests generate their images with sharp at run time. URL tests use `startImageServer()` in `test/helpers.ts`, a local `node:http` server with redirect, 404, HTML, oversized and never-answering paths, so tests never touch the network. Don't commit downloaded site images or other large binaries.
 - sharp 0.35 doesn't export `sharp/package.json`. Use `sharp.versions` instead.
 - sharp's ESM types export named types (`import sharp, { type Sharp } from 'sharp'`), and there's no `sharp.` type namespace. The colour type isn't exported, so use a plain `{ r, g, b, alpha }` shape.
 - libvips caches file loads by path, so reading a file that was just replaced can return the old image. Read files into a Buffer first: the CLI does, and tests use `metadataOf()` from `test/helpers.ts`.
