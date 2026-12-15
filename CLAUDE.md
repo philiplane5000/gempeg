@@ -21,7 +21,8 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
   - `prompts.ts` is the only file that imports `@clack/prompts`: the questions, spinner, result note and outro.
   - `settings.ts` holds `Given` (what flags supplied) and `Settings` (everything a conversion needs), plus `withDefaults()`.
   - `job.ts` runs one conversion from `Settings`: read, convert, write.
-  - `cli.ts` wires commander, the prompts and the output together. Exit codes: 0 done or declined, 1 error, 130 Ctrl-C.
+  - `batch.ts` handles several images: it expands folders and lists (`expandInputs`, `parseList`), plans unique output paths (`planBatch`), runs them in parallel (`runBatch`), and produces totals and the JSON report.
+  - `cli.ts` wires commander, the prompts and the output together. It runs single-image mode for one file or URL, and batch mode for anything more, or with `--list` or `--report`. Exit codes: 0 done or declined, 1 error (in a batch, any failed image), 130 Ctrl-C.
 - Flags and prompts build the same `Settings`. Prompts only ask for values the flags left out (commander's `getOptionValueSource()` tells a typed flag from a default), and nothing prompts without a TTY or with `--yes`.
 - Prompt tests drive Clack through in-memory streams with `fakeTerminal()` in `test/helpers.ts`, inside a temp folder they `chdir` into (Vitest uses `pool: 'forks'` for that). To try the real terminal flow, run `pnpm dev` with no arguments.
 - Tests generate their images with sharp at run time. URL tests use `startImageServer()` in `test/helpers.ts`, a local `node:http` server with redirect, 404, HTML, oversized and never-answering paths, so tests never touch the network. Don't commit downloaded site images or other large binaries.

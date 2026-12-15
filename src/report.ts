@@ -1,5 +1,6 @@
 import { isAbsolute, relative } from 'node:path';
 import { styleText } from 'node:util';
+import type { Totals } from './batch.ts';
 import type { ConvertResult } from './convert.ts';
 
 /** A path relative to `cwd` when it's inside it (`photo.jpg`), otherwise unchanged. */
@@ -41,6 +42,31 @@ export function formatResult(inputLabel: string, outputLabel: string, result: Co
     `${formatBytes(input.size)} → ${formatBytes(output.size)}`,
     `(${colouredChange})`,
   ].join('  ');
+}
+
+/** A shorter line for the interactive batch summary: `optimized/hero.webp  1920×550  321 KiB → 37 KiB  (88% smaller)` */
+export function formatCompact(outputLabel: string, result: ConvertResult): string {
+  const { input, output } = result;
+  return [
+    outputLabel,
+    `${output.width}×${output.height}`,
+    `${formatBytes(input.size)} → ${formatBytes(output.size)}`,
+    `(${formatChange(input.size, output.size)})`,
+  ].join('  ');
+}
+
+/** `26 images: 25 converted, 1 failed. 1.6 MiB → 271 KiB (83% smaller)` */
+export function formatTotals(totals: Totals): string {
+  const counts = [
+    `${totals.converted} converted`,
+    ...(totals.failed ? [`${totals.failed} failed`] : []),
+    ...(totals.skipped ? [`${totals.skipped} skipped`] : []),
+  ].join(', ');
+  const noun = totals.files === 1 ? 'image' : 'images';
+  const bytes = totals.converted
+    ? ` ${formatBytes(totals.before)} → ${formatBytes(totals.after)} (${formatChange(totals.before, totals.after)})`
+    : '';
+  return `${totals.files} ${noun}: ${counts}.${bytes}`;
 }
 
 export function formatWarning(message: string): string {

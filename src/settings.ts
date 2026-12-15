@@ -20,9 +20,8 @@ export interface Given {
   overwrite?: boolean | undefined;
 }
 
-/** Everything one conversion needs, whether it came from flags, prompts or defaults. */
-export interface Settings {
-  input: string;
+/** How to convert, shared by every image in a run. */
+export interface Options {
   format: OutputFormat;
   /** Maximum width in px. Undefined keeps the input's size. */
   width: number | undefined;
@@ -33,10 +32,14 @@ export interface Settings {
   overwrite: boolean;
 }
 
+/** Everything one conversion needs, whether it came from flags, prompts or defaults. */
+export interface Settings extends Options {
+  input: string;
+}
+
 /** Fills anything not given with the "optimize for web" defaults. */
-export function withDefaults(given: Given & { input: string }): Settings {
+export function optionsWithDefaults(given: Given): Options {
   return {
-    input: given.input,
     format: given.format ?? DEFAULT_FORMAT,
     width: given.width ?? WIDTH_PRESETS[given.preset ?? DEFAULT_PRESET].width,
     quality: given.quality,
@@ -44,4 +47,9 @@ export function withDefaults(given: Given & { input: string }): Settings {
     out: given.out ?? DEFAULT_OUT_DIR,
     overwrite: given.overwrite ?? false,
   };
+}
+
+/** `optionsWithDefaults()` for one input. */
+export function withDefaults(given: Given & { input: string }): Settings {
+  return { input: given.input, ...optionsWithDefaults(given) };
 }

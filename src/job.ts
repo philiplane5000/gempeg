@@ -15,10 +15,12 @@ export interface JobResult {
 export interface JobHooks {
   /** Called as the job moves to a new step, e.g. to update a spinner. */
   onStep?: (message: string) => void;
+  /** Where to write. Defaults to `<out>/<name>.<ext>`; batches pass their own to keep names unique. */
+  target?: string;
 }
 
 /** Reads or downloads, converts and writes one image. The same for flags and prompts. */
-export async function convertFile(settings: Settings, { onStep }: JobHooks = {}): Promise<JobResult> {
+export async function convertFile(settings: Settings, { onStep, target: given }: JobHooks = {}): Promise<JobResult> {
   if (isUrl(settings.input)) onStep?.(`Downloading ${settings.input}`);
   const source = await readSource(settings.input);
   onStep?.(`Converting ${displayPath(source.label)}`);
@@ -30,7 +32,7 @@ export async function convertFile(settings: Settings, { onStep }: JobHooks = {})
   }).catch((error: unknown) => {
     throw new Error(`${source.label}: ${describeError(error)}`);
   });
-  const target = outputPath(settings.out, source.name, settings.format);
+  const target = given ?? outputPath(settings.out, source.name, settings.format);
   await writeOutput(target, result.data, { overwrite: settings.overwrite });
   return { source, target, result };
 }

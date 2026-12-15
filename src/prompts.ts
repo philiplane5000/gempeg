@@ -1,6 +1,6 @@
 // The interactive terminal UI. The only module that imports @clack/prompts (see CLAUDE.md).
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { styleText } from 'node:util';
 import * as clack from '@clack/prompts';
@@ -18,8 +18,8 @@ import {
   type WidthPreset,
 } from './presets.ts';
 import { displayPath } from './report.ts';
-import { type Given, type Settings, withDefaults } from './settings.ts';
-import { isUrl, sourceName } from './sources.ts';
+import { type Given, type Options, optionsWithDefaults, type Settings, withDefaults } from './settings.ts';
+import { isImagePath, isUrl, sourceName } from './sources.ts';
 
 /** Where prompts read keys and draw. Defaults to the terminal; tests pass their own streams and folder. */
 export interface Terminal {
@@ -38,7 +38,6 @@ export class Cancelled extends Error {
 }
 
 const FORMAT_LABELS: Record<OutputFormat, string> = { webp: 'WebP' };
-const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.tif', '.tiff', '.svg']);
 
 /**
  * Asks, in order, for whatever `given` leaves out: source, format, "optimize for web" (or quality and
@@ -89,6 +88,44 @@ export async function askForSettings(given: Given, terminal: Terminal = {}): Pro
     }
   }
 
+  if (await askOptions(answers, io)) asked = true;
+
+  const settings = withDefaults({ ...answers, input });
+  const target = outputPath(settings.out, sourceName(settings.input), settings.format);
+
+  if (!settings.overwrite && existsSync(target)) {
+    const replace = answer(
+      await clack.confirm({
+        message: `${displayPath(target)} already exists. Replace it?`,
+        initialValue: false,
+        ...io,
+      }),
+    );
+    if (!replace) return undefined;
+    settings.overwrite = true;
+  } else if (asked) {
+    const go = answer(
+      await clack.confirm({
+        message: `Convert ${displayPath(settings.input)} → ${displayPath(target)}?`,
+        initialValue: true,
+        ...io,
+      }),
+    );
+    if (!go) return undefined;
+  }
+  return settings;
+}
+
+/**
+ * Asks for the conversion options `answers` leaves out (format, optimize for web or quality and metadata,
+ * width, output folder), filling them in. Returns whether anything was asked.
+ */
+async function askOptions(
+  answers: Given,
+  io: Pick<Terminal, 'input' | 'output'>,
+  { askWidth = true, noun = 'image' }: { askWidth?: boolean; noun?: string } = {},
+): Promise<boolean> {
+  let asked = false;
   if (answers.format === undefined && OUTPUT_FORMATS.length > 1) {
     asked = true;
     answers.format = answer(
@@ -127,11 +164,11 @@ export async function askForSettings(given: Given, terminal: Terminal = {}): Pro
     }
   }
 
-  if (answers.width === undefined && answers.preset === undefined) {
+  if (askWidth && answers.width === undefined && answers.preset === undefined) {
     asked = true;
     const choice = answer(
       await clack.select<WidthPreset | 'custom'>({
-        message: 'How will the image be used?',
+        message: `How will the ${noun} be used?`,
         options: [
           ...WIDTH_PRESET_NAMES.map((name) => ({
             value: name,
@@ -170,31 +207,56 @@ export async function askForSettings(given: Given, terminal: Terminal = {}): Pro
       }),
     );
   }
+  return asked;
+}
 
-  const settings = withDefaults({ ...answers, input });
-  const target = outputPath(settings.out, sourceName(settings.input), settings.format);
+/**
+ * For several images: says how many, then asks for the options the flags left out. The width question
+ * is skipped when every image already has one (from its list line). Throws Cancelled on Ctrl-C or Escape.
+ */
+export async function askForBatchOptions(
+  given: Given,
+  { count, allSized }: { count: number; allSized: boolean },
+  terminal: Terminal = {},
+): Promise<{ options: Options; asked: boolean }> {
+  const io = { input: terminal.input, output: terminal.output };
+  clack.log.info(`${count} ${count === 1 ? 'image' : 'images'} to convert`, io);
+  const answers: Given = { ...given };
+  const asked = await askOptions(answers, io, { askWidth: !allSized, noun: 'images' });
+  return { options: optionsWithDefaults(answers), asked };
+}
 
-  if (!settings.overwrite && existsSync(target)) {
-    const replace = answer(
-      await clack.confirm({
-        message: `${displayPath(target)} already exists. Replace it?`,
-        initialValue: false,
-        ...io,
-      }),
-    );
-    if (!replace) return undefined;
-    settings.overwrite = true;
-  } else if (asked) {
-    const go = answer(
-      await clack.confirm({
-        message: `Convert ${displayPath(settings.input)} → ${displayPath(target)}?`,
-        initialValue: true,
-        ...io,
-      }),
-    );
-    if (!go) return undefined;
-  }
-  return settings;
+/** Yes replaces the existing output files; No skips those images. */
+export async function askReplaceExisting(existing: number, total: number, terminal: Terminal = {}): Promise<boolean> {
+  const io = { input: terminal.input, output: terminal.output };
+  const files = existing === 1 ? 'file already exists' : 'files already exist';
+  return answer(
+    await clack.confirm({
+      message: `${existing} of ${total} output ${files}. Replace them? (No skips them)`,
+      initialValue: false,
+      ...io,
+    }),
+  );
+}
+
+export async function confirmBatch(count: number, out: string, terminal: Terminal = {}): Promise<boolean> {
+  const io = { input: terminal.input, output: terminal.output };
+  const noun = count === 1 ? 'image' : 'images';
+  return answer(
+    await clack.confirm({ message: `Convert ${count} ${noun} → ${displayPath(out)}/?`, initialValue: true, ...io }),
+  );
+}
+
+/** The batch summary: one line per saved file, then problems, then the totals. */
+export function showBatchResult(
+  { lines, errors, warnings, total }: { lines: string[]; errors: string[]; warnings: string[]; total: string },
+  terminal: Terminal = {},
+): void {
+  const opts = { output: terminal.output };
+  if (lines.length > 0) clack.note(lines.join('\n'), `Saved ${lines.length}`, opts);
+  for (const warning of warnings) clack.log.warn(warning, opts);
+  for (const error of errors) clack.log.error(error, opts);
+  clack.outro(total, opts);
 }
 
 /** Runs `task` behind a spinner. The task can change the spinner's message as it goes. */
@@ -253,7 +315,7 @@ function answer<T>(value: T): Exclude<T, symbol> {
 function firstImageIn(folder: string): string | undefined {
   try {
     const [first] = readdirSync(folder, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && IMAGE_EXTENSIONS.has(extname(entry.name).toLowerCase()))
+      .filter((entry) => entry.isFile() && isImagePath(entry.name))
       .map((entry) => entry.name)
       .sort((a, b) => a.localeCompare(b));
     return first === undefined ? undefined : join(folder, first);
@@ -276,7 +338,7 @@ function validateImageFile(value: string | undefined): string | undefined {
     return 'No such file.';
   }
   if (isFolder) return 'That is a folder. Press Tab to open it, then pick a file.';
-  if (!IMAGE_EXTENSIONS.has(extname(value).toLowerCase())) {
+  if (!isImagePath(value)) {
     return 'Pick a JPEG, PNG, WebP, AVIF, GIF, TIFF or SVG file.';
   }
   return undefined;

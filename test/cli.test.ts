@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,6 +109,21 @@ describe('gempeg CLI', () => {
     });
   });
 
+  it('converts several files and a folder as a batch, mirroring sub-folders', async () => {
+    const gallery = join(dir, 'gallery');
+    await mkdir(join(gallery, 'sub'), { recursive: true });
+    await noise(300, 200).jpeg().toFile(join(gallery, 'a.jpg'));
+    await noise(300, 200)
+      .png()
+      .toFile(join(gallery, 'sub', 'b.png'));
+
+    const { stdout } = await gempeg(photo, gallery, '--out', out, '--preset', 'card');
+    for (const file of ['photo.webp', 'a.webp', join('sub', 'b.webp')]) {
+      expect((await metadataOf(join(out, file))).format).toBe('webp');
+    }
+    expect(stdout).toMatch(/3 images: 3 converted\. .+ \(\d+% smaller\)/);
+  });
+
   it('explains a missing file and a file that is not an image', async () => {
     await expect(gempeg(join(dir, 'nope.jpg'), '--out', out)).rejects.toMatchObject({
       code: 1,
@@ -146,6 +161,29 @@ describe('gempeg CLI with URLs', () => {
 
     expect(stdout).toContain(`${url} → ${join(out, 'photo.webp')}`);
     expect((await metadataOf(join(out, 'photo.webp'))).format).toBe('webp');
+  });
+
+  it('converts a --list with per-line presets, numbers clashing names, reports failures and writes a report', async () => {
+    const list = join(dir, 'list.txt');
+    const listOut = join(dir, 'from-list');
+    const report = join(dir, 'report.json');
+    await writeFile(
+      list,
+      [
+        `# test list`,
+        `${server.base}/dam/photo.jpg card`,
+        `${server.base}/old/photo.jpg 32`,
+        `${server.base}/page.html`,
+      ].join('\n'),
+    );
+
+    const failure = await gempeg('--list', list, '--out', listOut, '--report', report).catch((error) => error);
+    expect(failure).toMatchObject({ code: 1, stderr: expect.stringContaining('not an image') });
+    expect(failure.stdout).toContain('3 images: 2 converted, 1 failed.');
+    expect((await metadataOf(join(listOut, 'photo.webp'))).width).toBe(64); // card is 640, never upscaled
+    expect((await metadataOf(join(listOut, 'photo-1.webp'))).width).toBe(32);
+    const json = JSON.parse(await readFile(report, 'utf8'));
+    expect(json.totals).toMatchObject({ files: 3, converted: 2, failed: 1 });
   });
 
   it('explains a URL that is not an image', async () => {

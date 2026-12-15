@@ -27,9 +27,17 @@ const ACCEPT = 'image/jpeg,image/png,image/*;q=0.8';
 /** Some storage services label every file like this; sharp checks the bytes instead. */
 const GENERIC_TYPES = new Set(['application/octet-stream', 'binary/octet-stream']);
 
+/** Extensions treated as images when scanning folders or picking files. */
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.tif', '.tiff', '.svg']);
+
 /** http(s) addresses are downloaded; everything else is a local path. */
 export function isUrl(input: string): boolean {
   return /^https?:\/\//i.test(input);
+}
+
+/** Whether a file name has an image extension: JPEG, PNG, WebP, AVIF, GIF, TIFF or SVG. */
+export function isImagePath(path: string): boolean {
+  return IMAGE_EXTENSIONS.has(extname(path).toLowerCase());
 }
 
 /** Base name for the output file: `photo` for `shots/photo.jpg` or `https://example.com/dam/photo.jpg?v=2`. */

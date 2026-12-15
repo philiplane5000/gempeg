@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { askForSettings, Cancelled } from '../src/prompts.ts';
+import { askForBatchOptions, askForSettings, askReplaceExisting, Cancelled, confirmBatch } from '../src/prompts.ts';
 import { fakeTerminal, KEY, noise } from './helpers.ts';
 
 describe('askForSettings', () => {
@@ -157,5 +157,42 @@ describe('askForSettings', () => {
     const settings = askForSettings({}, { ...t.terminal, cwd: dir });
     await t.answer('Where is the image?', KEY.ctrlC);
     await expect(settings).rejects.toBeInstanceOf(Cancelled);
+  });
+  it('asks the shared batch options once, and skips the width when every image has one', async () => {
+    const t = fakeTerminal();
+    const first = askForBatchOptions({}, { count: 3, allSized: false }, t.terminal);
+    await t.answer('3 images to convert');
+    await t.answer('Optimize for web?', KEY.enter);
+    await t.answer('How will the images be used?', KEY.enter);
+    await t.answer('Output folder', KEY.enter);
+    expect(await first).toEqual({
+      asked: true,
+      options: {
+        format: 'webp',
+        width: 1920,
+        quality: undefined,
+        keepMetadata: false,
+        out: 'optimized',
+        overwrite: false,
+      },
+    });
+
+    const sized = fakeTerminal();
+    const second = askForBatchOptions({ out: 'web' }, { count: 2, allSized: true }, sized.terminal);
+    await sized.answer('Optimize for web?', KEY.enter);
+    expect(await second).toMatchObject({ asked: true, options: { out: 'web' } });
+    expect(sized.screen()).not.toContain('How will the images be used?');
+  });
+
+  it('asks about existing outputs (No skips them) and confirms the batch', async () => {
+    const t = fakeTerminal();
+    const replace = askReplaceExisting(2, 5, t.terminal);
+    await t.answer('2 of 5 output files already exist. Replace them?', KEY.enter);
+    expect(await replace).toBe(false);
+
+    const c = fakeTerminal();
+    const go = confirmBatch(5, 'optimized', c.terminal);
+    await c.answer('Convert 5 images → optimized/?', KEY.enter);
+    expect(await go).toBe(true);
   });
 });
