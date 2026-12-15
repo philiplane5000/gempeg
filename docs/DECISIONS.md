@@ -1,6 +1,6 @@
 # Decisions
 
-These are the tooling choices for `image-optimizer`, researched on 2026-12-15. Each entry gives the choice, the reasons, what was passed over and when to look again. Versions are npm `latest` on that date. Pin exact versions when the project is scaffolded (session 1).
+These are the tooling choices for GEMpeg, researched on 2026-12-15. Each entry gives the choice, the reasons, what was passed over and when to look again. Versions are npm `latest` on that date. Pin exact versions when the project is scaffolded (session 1).
 
 To change a decision, edit its entry, keep the old choice under a "Superseded" line, and add a note to the session log in `PLAN.md`.
 
@@ -85,6 +85,13 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
 - 2x is enough because most visitors' screens are 2–3x, and photos gain little beyond 2x. The hero stays at 1920 because a 2x version would need files about 3,500 px wide.
 - Generic sizes (S/M/L) were passed over: they don't say which slot an image is for, and the slot is what decides the width.
 - Revisit: when the site's layouts change, or when components get `srcset`, at which point the per-preset `srcset` sets matter more than single widths.
+
+## D12. Name and command: GEMpeg, run as `gpg`
+
+- Named on 2026-12-15, from Gem + JPEG. The npm package is `gempeg`, because npm package names must be lowercase.
+- `gpg` is also GnuPG's command. Many developer machines have GnuPG, git uses it to sign commits, and Linux and CI images ship it. When both are on PATH, whichever comes first wins, so shadowing GnuPG would break commit signing. GnuPG isn't installed on this machine (checked 2026-12-15).
+- So `package.json` declares two commands for the same entry point, `gpg` and `gempeg`. Use `gempeg` wherever GnuPG is installed.
+- Revisit: if GEMpeg goes to other machines, consider making `gempeg` the only command.
 
 ## Sources
 

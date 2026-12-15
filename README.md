@@ -1,6 +1,6 @@
-# image-optimizer
+# GEMpeg
 
-`imgopt` is a small command-line tool that converts heavy JPG, PNG and WebP images into web-optimized files, WebP by default. It resizes each image to the width its slot on the page needs and strips metadata.
+GEMpeg (Gem + JPEG) is a small command-line tool, run as `gpg`, that converts heavy JPG, PNG and WebP images into web-optimized files, WebP by default. It resizes each image to the width its slot on the page needs and strips metadata.
 
 It was built to clear Lighthouse's "Improve image delivery" findings on www.gia.edu. The December 2026 audit found 838 KiB of avoidable image bytes on the mobile homepage, and re-encoding with this tool's presets cut the homepage's raster image bytes by 83% (see [docs/SITE-AUDIT.md](docs/SITE-AUDIT.md)).
 
@@ -10,19 +10,21 @@ It was built to clear Lighthouse's "Improve image delivery" findings on www.gia.
 
 ```sh
 # Interactive: press Enter to accept the recommended answers
-imgopt
+gpg
 
 # One file, scripted
-imgopt hero.jpg --preset hero --out ./optimized --yes
+gpg hero.jpg --preset hero --out ./optimized --yes
 
 # A URL, as a card thumbnail
-imgopt https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_YMAL-3.jpg --preset card --yes
+gpg https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_YMAL-3.jpg --preset card --yes
 
 # Every homepage image from the audit, each with its own preset
-imgopt --list examples/gia-homepage.txt --yes
+gpg --list examples/gia-homepage.txt --yes
 ```
 
 Presets: `hero` (1920 px, the default), `hero-mobile` (960), `content` (1280), `card` (640) and `original`, or `--width <px>`. [docs/WEB-DEFAULTS.md](docs/WEB-DEFAULTS.md) explains each one.
+
+`gpg` is also GnuPG's command, so the same tool is installed as `gempeg` too. On machines with GnuPG, use `gempeg` (see [docs/DECISIONS.md](docs/DECISIONS.md), D12).
 
 ## Requirements
 
