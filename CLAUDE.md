@@ -13,13 +13,17 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
 - Use ESM and TypeScript with erasable syntax only (no enums, namespaces or parameter properties), so `node src/cli.ts` runs without a build. Import local files with the `.ts` extension.
 - Prefer Node built-ins (`fetch`, `util.styleText`, `fs`) over new dependencies.
 - Keep the layers separate:
+  - `presets.ts` holds the encoder settings and width presets.
   - `convert.ts` takes a Buffer plus options and returns a Buffer plus info. It does no file or network I/O.
-  - `sources.ts` turns paths and URLs into Buffers.
+  - `sources.ts` turns paths and URLs into Buffers. `output.ts` names and writes the output files.
+  - `report.ts` formats results, warnings and errors (`util.styleText`, which drops colour when the output isn't a terminal).
   - `prompts.ts` is the only file that imports `@clack/prompts`.
-  - `cli.ts` wires commander, the prompts and the output together.
+  - `cli.ts` wires commander, the prompts and the output together, and turns errors into exit code 1.
 - Flags and prompts build the same options object. Prompts only ask for values the flags left out, and nothing prompts without a TTY.
 - Tests generate their images with sharp at run time, and URL tests use a local `node:http` server. Don't commit downloaded site images or other large binaries.
 - sharp 0.35 doesn't export `sharp/package.json`. Use `sharp.versions` instead.
+- sharp's ESM types export named types (`import sharp, { type Sharp } from 'sharp'`), and there's no `sharp.` type namespace. The colour type isn't exported, so use a plain `{ r, g, b, alpha }` shape.
+- libvips caches file loads by path, so reading a file that was just replaced can return the old image. Read files into a Buffer first: the CLI does, and tests use `metadataOf()` from `test/helpers.ts`.
 
 ## Commands
 

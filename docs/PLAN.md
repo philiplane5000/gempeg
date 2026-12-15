@@ -25,17 +25,18 @@ Done when `pnpm dev --help` prints usage, `pnpm build && node dist/cli.js --vers
 
 ## Session 2: Core conversion (flags only)
 
-- [ ] `src/presets.ts`: the format settings and width presets from `WEB-DEFAULTS.md`
-- [ ] `src/convert.ts`: `convert(input: Buffer, options) → { data, info }`, running the pipeline from `WEB-DEFAULTS.md`. No file or network I/O
-- [ ] Write output to `--out` (default `./optimized`) as `<name>.<ext>`. Never overwrite unless `--overwrite` is given
-- [ ] Report each file's dimensions and size before and after, with the percent saved. Warn when the output isn't smaller
-- [ ] Flags: `gempeg <file> [--format webp] [--preset hero|hero-mobile|content|card|original] [--width N] [--quality N] [--out dir]`
-- [ ] Tests on generated images, covering:
+- [x] `src/presets.ts`: the WebP settings and width presets from `WEB-DEFAULTS.md` (other formats arrive in session 6)
+- [x] `src/convert.ts`: `convert(input: Buffer, options) → { data, input, output, warnings }`, running the pipeline from `WEB-DEFAULTS.md`. No file or network I/O
+- [x] Write output to `--out` (default `./optimized`) as `<name>.<ext>` (`src/output.ts`). Never overwrite unless `--overwrite` is given
+- [x] Report each file's dimensions and size before and after, with the percent saved (`src/report.ts`). Warn when the output isn't smaller, and when an animated input is cut to one frame
+- [x] Flags: `gempeg <file> [--format webp] [--preset hero|hero-mobile|content|card|original] [--width N] [--quality N] [--out dir] [--overwrite]`. `--help` lists the presets
+- [x] Tests on generated images, covering:
   - downscaling, and no upscaling
   - EXIF orientation 6 gets rotated
   - metadata is stripped
   - WebP output keeps transparency
   - WebP input gets re-encoded
+  - also: quality, both warnings, non-image input, and the CLI end to end (writing, presets, `--overwrite`, bad flags)
 
 Done when `pnpm dev photo.jpg` writes `optimized/photo.webp` with the `hero` preset and prints the saving.
 
@@ -108,3 +109,4 @@ Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm li
 | 2026-12-15 | 0: rename   | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12).                                                                                                               |
 | 2026-12-15 | 0: command  | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9).                                                                                                                                                                  |
 | 2026-12-15 | 1: scaffold | Pinned sharp 0.35.6, @clack/prompts 1.9.0 and commander 15.1.0. Dev: TypeScript 7.0.2, Vitest 5.1.2, Biome 2.6.11, @types/node 26.6.12. The `gempeg` CLI prints help and its version, with 3 smoke tests. Biome formats Markdown too, so it aligned the docs' tables. |
+| 2026-12-15 | 2: core     | Local file → WebP through the web pipeline, with presets, `--width`, `--quality`, `--out` and `--overwrite`. 28 tests. On the real G&G banner: 2815×1435, 375 KiB → 1920×979, 103 KiB (72% smaller), matching SITE-AUDIT.md.                                          |

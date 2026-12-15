@@ -1,29 +1,101 @@
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { metadataOf, noise } from './helpers.ts';
 
-const run = promisify(execFile);
+const execFileAsync = promisify(execFile);
 const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
-const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as {
   version: string;
 };
 
+/** Runs the CLI from source, the way `pnpm dev` does. */
+function gempeg(...args: string[]) {
+  return execFileAsync(process.execPath, [cli, ...args]);
+}
+
 describe('gempeg CLI', () => {
+  let dir: string;
+  let photo: string;
+  let out: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'gempeg-test-'));
+    photo = join(dir, 'photo.jpg');
+    out = join(dir, 'optimized');
+    await noise(2400, 1600).jpeg({ quality: 92 }).toFile(photo);
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it('prints the package version with --version', async () => {
-    const { stdout } = await run(process.execPath, [cli, '--version']);
+    const { stdout } = await gempeg('--version');
     expect(stdout.trim()).toBe(version);
   });
 
-  it('prints usage with --help', async () => {
-    const { stdout } = await run(process.execPath, [cli, '--help']);
-    expect(stdout).toContain('Usage: gempeg');
-    expect(stdout).toContain('--version');
+  it('prints usage with --help and when run with no arguments', async () => {
+    for (const args of [['--help'], []]) {
+      const { stdout } = await gempeg(...args);
+      expect(stdout).toContain('Usage: gempeg');
+      expect(stdout).toContain('--preset');
+    }
   });
 
-  it('prints usage when run with no arguments', async () => {
-    const { stdout } = await run(process.execPath, [cli]);
-    expect(stdout).toContain('Usage: gempeg');
+  it('writes <name>.webp at the hero width and reports the saving', async () => {
+    const { stdout } = await gempeg(photo, '--out', out);
+
+    expect(await metadataOf(join(out, 'photo.webp'))).toMatchObject({
+      format: 'webp',
+      width: 1920,
+      height: 1280,
+    });
+    expect(stdout).toContain(join(out, 'photo.webp'));
+    expect(stdout).toContain('2400×1600 → 1920×1280');
+    expect(stdout).toMatch(/\(\d+% smaller\)/);
+  });
+
+  it('applies --preset, and --width takes precedence over it', async () => {
+    await gempeg(photo, '--out', out, '--preset', 'card');
+    expect((await metadataOf(join(out, 'photo.webp'))).width).toBe(640);
+
+    await gempeg(photo, '--out', out, '--preset', 'card', '--width', '300', '--overwrite');
+    expect((await metadataOf(join(out, 'photo.webp'))).width).toBe(300);
+  });
+
+  it('refuses to replace an existing file unless --overwrite is given', async () => {
+    await gempeg(photo, '--out', out, '--preset', 'card');
+
+    await expect(gempeg(photo, '--out', out, '--preset', 'card')).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('Use --overwrite'),
+    });
+    await expect(gempeg(photo, '--out', out, '--preset', 'card', '--overwrite')).resolves.toBeDefined();
+  });
+
+  it('rejects an out-of-range --quality', async () => {
+    await expect(gempeg(photo, '--out', out, '--quality', '0')).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('--quality must be a whole number from 1 to 100'),
+    });
+  });
+
+  it('explains a missing file and a file that is not an image', async () => {
+    await expect(gempeg(join(dir, 'nope.jpg'), '--out', out)).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('No such file'),
+    });
+
+    const notes = join(dir, 'notes.txt');
+    await writeFile(notes, 'not an image');
+    await expect(gempeg(notes, '--out', out)).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('not a supported image'),
+    });
   });
 });
