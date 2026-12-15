@@ -1,0 +1,35 @@
+# image-optimizer
+
+`imgopt` is a CLI that converts and resizes images (local files or URLs) into web-optimized formats, WebP by default. It exists to clear Lighthouse "Improve image delivery" findings on www.gia.edu. The site's frontend, where images get rendered, is a separate repo (gia-web-frontend). Page-level fixes belong there, not here.
+
+## Start of each session
+
+1. Read `docs/PLAN.md` and work on the first session that isn't checked off. Don't start later sessions early.
+2. Before adding, removing or swapping a dependency, read `docs/DECISIONS.md`, and record the change there.
+3. Preset values live in `docs/WEB-DEFAULTS.md`, and from session 2 also in `src/presets.ts`. Change both together. The evidence behind them is in `docs/SITE-AUDIT.md`.
+
+## Conventions
+
+- Use ESM and TypeScript with erasable syntax only (no enums, namespaces or parameter properties), so `node src/cli.ts` runs without a build. Import local files with the `.ts` extension.
+- Prefer Node built-ins (`fetch`, `util.styleText`, `fs`) over new dependencies.
+- Keep the layers separate:
+  - `convert.ts` takes a Buffer plus options and returns a Buffer plus info. It does no file or network I/O.
+  - `sources.ts` turns paths and URLs into Buffers.
+  - `prompts.ts` is the only file that imports `@clack/prompts`.
+  - `cli.ts` wires commander, the prompts and the output together.
+- Flags and prompts build the same options object. Prompts only ask for values the flags left out, and nothing prompts without a TTY.
+- Tests generate their images with sharp at run time, and URL tests use a local `node:http` server. Don't commit downloaded site images or other large binaries.
+- sharp 0.35 doesn't export `sharp/package.json`. Use `sharp.versions` instead.
+
+## Commands (available from session 1)
+
+- `pnpm install`
+- `pnpm dev <args>` runs `node src/cli.ts <args>`
+- `pnpm test`, `pnpm lint` (Biome), `pnpm typecheck` (`tsc --noEmit`), `pnpm build` (`tsc` into `dist/`)
+- `tools/site-audit/` re-measures image slots on the live site. Usage is at the end of `docs/SITE-AUDIT.md`.
+
+## End of each session
+
+- Lint, typecheck and tests pass.
+- Check off the session's items in `docs/PLAN.md` and add a row to its session log.
+- Commit with a Conventional Commits message. The repo owner allows commits without asking; don't push without asking.

@@ -1,0 +1,107 @@
+# Plan
+
+`imgopt` turns JPG, PNG or WebP files and URLs into web-optimized images (WebP by default) at the width each slot needs. Each session below fits in one sitting and leaves a working tool.
+
+How to work through it:
+
+- Start each session by reading `CLAUDE.md`, then pick the first session here that isn't checked off.
+- A session is done when its "Done when" checks pass and lint, typecheck and tests all pass.
+- Then check off its items, add a row to the session log and commit.
+
+## Session 1: Scaffold
+
+- [ ] `package.json`: name `image-optimizer`, `"type": "module"`, `bin: { "imgopt": "dist/cli.js" }`, `engines.node: ">=24"`, `packageManager` set to pnpm 12, exact versions
+- [ ] Dependencies: `sharp`, `@clack/prompts` and `commander`. Dev dependencies: `typescript` (7), `@types/node`, `vitest` and `@biomejs/biome`
+- [ ] `tsconfig.json` sets:
+  - `module` and `moduleResolution`: `nodenext`
+  - `target`: `es2024`
+  - `strict`, `erasableSyntaxOnly`, `verbatimModuleSyntax` and `rewriteRelativeImportExtensions`
+  - `types: ["node"]`, `outDir: "dist"`
+- [ ] Config for Biome and Vitest. Lint `src/` and `test/`, and either fix or exclude `tools/`
+- [ ] Scripts: `dev` (`node src/cli.ts`), `build`, `test`, `lint`, `typecheck`
+- [ ] `src/cli.ts` built on commander, with `--help` and `--version`. A `.nvmrc` with `26`
+
+Done when `pnpm dev --help` prints usage, `pnpm build && node dist/cli.js --version` works, and one smoke test passes.
+
+## Session 2: Core conversion (flags only)
+
+- [ ] `src/presets.ts`: the format settings and width presets from `WEB-DEFAULTS.md`
+- [ ] `src/convert.ts`: `convert(input: Buffer, options) → { data, info }`, running the pipeline from `WEB-DEFAULTS.md`. No file or network I/O
+- [ ] Write output to `--out` (default `./optimized`) as `<name>.<ext>`. Never overwrite unless `--overwrite` is given
+- [ ] Report each file's dimensions and size before and after, with the percent saved. Warn when the output isn't smaller
+- [ ] Flags: `imgopt <file> [--format webp] [--preset hero|hero-mobile|content|card|original] [--width N] [--quality N] [--out dir]`
+- [ ] Tests on generated images, covering:
+  - downscaling, and no upscaling
+  - EXIF orientation 6 gets rotated
+  - metadata is stripped
+  - WebP output keeps transparency
+  - WebP input gets re-encoded
+
+Done when `pnpm dev photo.jpg` writes `optimized/photo.webp` with the `hero` preset and prints the saving.
+
+## Session 3: Interactive prompts
+
+- [ ] `src/prompts.ts` (the only file that imports `@clack/prompts`) asks, in order:
+  1. Source: a path with autocomplete, or a URL
+  2. Format: WebP by default
+  3. Optimize for web: Yes by default
+  4. Width preset: `hero` by default
+  5. Output folder
+  6. Confirm
+- [ ] Answering No to "Optimize for web" asks for the quality and whether to keep metadata
+- [ ] Prompts only ask for what the flags didn't give, and `--yes` accepts every default. Without a TTY the CLI never prompts, and it errors if the input is missing
+- [ ] Ctrl-C at any prompt exits cleanly through `isCancel`, with exit code 130
+- [ ] Show a spinner while encoding, and end with a summary (`note` and `outro`)
+
+Done when `pnpm dev` with no arguments, pressing Enter at every prompt, converts the chosen image to WebP.
+
+## Session 4: URL input
+
+- [ ] `src/sources.ts` accepts only http(s). It uses `fetch` with `AbortSignal.timeout(30_000)` and follows redirects
+- [ ] Reject anything that isn't `image/*`. Parse the media type, because www.gia.edu sends `image/jpeg;charset=ISO-8859-1`. Stop at 50 MB
+- [ ] Send `Accept: image/jpeg,image/png,image/*;q=0.8` so CDNs return the original format, not their own WebP
+- [ ] Take the file name from the URL path, decoded and made safe. Add `-1`, `-2` on clashes, and fall back to `image-<hash>`
+- [ ] Tests against a local `node:http` server: redirect, 404, wrong content type, too large, timeout
+
+Done when `pnpm dev https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_YMAL-3.jpg --preset card --yes` writes a WebP.
+
+## Session 5: Batch
+
+- [ ] Accept many inputs at once: files, folders (recursive, matched by image extension), URLs, and `--list <file>`
+- [ ] In a `--list` file, each line is a URL or path, optionally followed by a preset or a width. Lines starting with `#` are comments. See `examples/gia-homepage.txt`
+- [ ] Cap concurrency at `os.availableParallelism()`. One failure doesn't stop the batch, but the exit code is 1 if anything failed
+- [ ] Print totals: files, bytes before and after, percent saved. Optionally write `--report <file>.json`
+
+Done when `pnpm dev --list examples/gia-homepage.txt --yes` converts every image and the total roughly matches `SITE-AUDIT.md` (about 1.2 MB down to about 210 KB).
+
+## Session 6: More formats and responsive sets
+
+- [ ] Presets for AVIF, JPEG (transparency flattened onto white) and PNG (palette), plus "keep the original format"
+- [ ] Animated GIF to animated WebP
+- [ ] `--srcset` writes the preset's widths from `WEB-DEFAULTS.md` (or `--widths 640,960,1280`) as `<name>-<w>w.<ext>`
+- [ ] Print a snippet ready to paste: `<img srcset sizes>`, or `<picture>` with AVIF and WebP sources
+
+Done when `pnpm dev card.png --preset card --srcset` writes the 320, 480 and 640 versions and prints the snippet.
+
+## Session 7: Ship
+
+- [ ] README: install, usage, examples and presets
+- [ ] `pnpm build`, then `pnpm link --global` so `imgopt` works from any folder
+- [ ] GitHub Actions running Biome, typecheck and tests on `ubuntu-latest` and `macos-latest` with Node 26
+- [ ] Tag `v0.1.0`
+
+Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm link --global`, then `imgopt --help`.
+
+## Later
+
+- `imgopt audit <url>`: bring `tools/site-audit/` into the CLI, so it reports each slot's needed width and suggests presets
+- `--from-lighthouse <report.json>`: convert exactly the images a Lighthouse run flagged
+- JPEG XL output, once sharp's prebuilt binaries include it (see DECISIONS.md D2)
+- HEIC input, and SVG optimization through SVGO (`gia-logo.svg` is 89 KiB)
+- The site-side fixes in the "Beyond this tool" section of SITE-AUDIT.md belong in gia-web-frontend, not here
+
+## Session log
+
+| Date | Session | Notes |
+|---|---|---|
+| 2026-12-15 | 0: plan | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md). |

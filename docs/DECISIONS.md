@@ -1,0 +1,98 @@
+# Decisions
+
+These are the tooling choices for `image-optimizer`, researched on 2026-12-15. Each entry gives the choice, the reasons, what was passed over and when to look again. Versions are npm `latest` on that date. Pin exact versions when the project is scaffolded (session 1).
+
+To change a decision, edit its entry, keep the old choice under a "Superseded" line, and add a note to the session log in `PLAN.md`.
+
+## D1. Runtime: Node.js 26 LTS, with `engines` set to `>=24`
+
+- Node 26 became Active LTS ("Lithium") in October 2026, and this machine runs 26.15.0. Node 24 is in maintenance until April 2028. Node 20 reached end-of-life in April 2026.
+- Node 26 ships everything the CLI needs: `fetch`, `AbortSignal.timeout`, `util.styleText`, `fs.readdir({ recursive })` and stable TypeScript type stripping.
+- From Node 27 (April 2027) there is one major release a year, and every release becomes LTS.
+- Revisit: when Node 27 reaches LTS (October 2027).
+
+## D2. Image engine: sharp 0.35
+
+- sharp binds libvips, which makes it the fastest and most widely used Node image library. It streams and keeps memory use low.
+- Prebuilt binaries cover macOS arm64 and x64, Linux and Windows. They read and write JPEG, PNG, WebP, AVIF, TIFF and GIF, and read SVG.
+- 0.35.0 (June 2026) removed the install script, so pnpm has nothing to approve. It also requires Node 20.9 or later, ships ESM and TypeScript types, and tunes lossy AVIF with SSIMULACRA2. 0.35.6 is current.
+- The prebuilt binaries leave out JPEG XL, JPEG 2000 and HEVC-encoded HEIC. Each of those needs a custom libvips build.
+- 0.35's `exports` map doesn't include `sharp/package.json`, so read versions from `sharp.versions`.
+- On real www.gia.edu images, the planned settings cut homepage image bytes by 83% with no visible loss (`SITE-AUDIT.md`).
+- Passed over:
+  - @napi-rs/image: capable, but it has far fewer users.
+  - Jimp: pure JavaScript and many times slower.
+  - imagemin: its plugins download encoder binaries at install.
+  - Squoosh CLI and libSquoosh: no longer maintained.
+  - ImageMagick: an external binary, and slower.
+- Revisit: if sharp adds JPEG XL to its prebuilt binaries and Chrome turns JPEG XL on by default.
+
+## D3. Prompts: @clack/prompts 1.x
+
+- Confirmed on 2026-12-15.
+- One dependency provides `text`, `select`, `confirm`, `path` (file and folder autocomplete), `spinner`, `progress`, `tasks`, `log`, `note`, `intro`/`outro` and Ctrl-C handling through `isCancel`.
+- v1 froze the API, the Bombshell organization maintains it long-term, and 1.9.0 is current. It needs Node 20.12 or later.
+- Passed over: @inquirer/prompts 10 (December 2026). It's popular and solid, but needs a separate spinner and has no built-in path autocomplete.
+- Only `src/prompts.ts` imports the library, so a swap touches one file.
+
+## D4. Command-line arguments: commander 15
+
+- commander generates `--help` and `--version`, validates option choices and ships typed. It needs Node 22.12 or later.
+- Passed over:
+  - `node:util` `parseArgs`: no help text or validation.
+  - citty: still 0.x.
+  - yargs: heavier for what this CLI needs.
+
+## D5. Downloads: Node's built-in `fetch`
+
+- There's no HTTP library. A download uses `AbortSignal.timeout`, rejects anything that isn't `image/*`, and stops reading at a size cap.
+- It sends an `Accept` header that asks for JPEG or PNG, so a CDN that negotiates formats returns the original file rather than its own lossy WebP. www.gia.edu doesn't negotiate today (see `SITE-AUDIT.md`), but other hosts may.
+
+## D6. Language and build: TypeScript 7 plus Node type stripping
+
+- TypeScript 7.0 (July 2026) is the Go-native compiler, with full builds 8–12x faster. It runs `tsc --noEmit` for type checks, and `tsc` writes `dist/` for the published `bin`.
+- In development, `node src/cli.ts` runs the source directly because type stripping is stable in Node 26. That rules out syntax that has to be compiled (enums, namespaces with code, parameter properties) and needs explicit `.ts` import extensions. To enforce both, `tsconfig.json` sets `erasableSyntaxOnly`, `verbatimModuleSyntax` and `rewriteRelativeImportExtensions`.
+- TypeScript 7.0 has no programmatic API yet (it's planned for 7.1). Nothing in this stack needs one.
+- Passed over: tsx (not needed now) and the bundlers tsdown and tsup (a CLI that installs its npm dependencies doesn't need bundling).
+
+## D7. Tests: Vitest 5
+
+- Vitest is the standard modern TypeScript test runner, with watch mode, mocking and coverage built in. 5.1.2 is current.
+- Test images are generated with sharp at run time, and URL tests run against a local `node:http` server, so tests never touch the network.
+- Passed over: `node:test`. It needs no dependency, but its mocking and output are thinner.
+
+## D8. Lint and format: Biome 2
+
+- One stable tool covers both linting and formatting. 2.6.11 is current.
+- Passed over: Oxlint plus oxfmt. They're faster, but that means two tools, and oxfmt only entered beta in 2026.
+
+## D9. Package manager: pnpm 12
+
+- pnpm 11 turned on supply-chain protection by default: `minimumReleaseAge` holds back releases for 1 day, and `blockExoticSubdeps` stops sub-dependencies from resolving to git or tarball URLs. pnpm 12, a Rust rewrite, keeps pnpm 11's settings and lockfile format. The gia-web-frontend repo uses pnpm too.
+- Commit `pnpm-lock.yaml` and set `packageManager` in `package.json`.
+
+## D10. Formats: WebP first, AVIF optional, no JPEG XL yet
+
+- WebP works in every current browser (Safari has supported it since version 14). The site serves single `src` URLs with no type fallbacks today, so WebP is the format that can replace a JPG or PNG directly.
+- AVIF is supported by roughly 93–95% of browsers and is usually smaller at the same quality, but slower to encode. It's offered as a choice and as a `<picture>` source in the snippet output (session 6).
+- JPEG XL only works by default in Safari. Chrome has a decoder behind a flag and Firefox plans to ship one, and sharp's prebuilt binaries can't write it. See D2 for when to revisit.
+- In the test on site images, AVIF came out 35–45% smaller than WebP and took about twice as long to encode (`SITE-AUDIT.md`).
+
+## D11. Width presets: named after site slots, sized for 2x
+
+- Decided 2026-12-15, from measurements of www.gia.edu at six viewports (`SITE-AUDIT.md`).
+- The presets are `hero` 1920 (the default, and a safe cap), `hero-mobile` 960, `content` 1280, `card` 640, `original` and custom widths. [WEB-DEFAULTS.md](WEB-DEFAULTS.md) has the reasoning behind each number.
+- 2x is enough because most visitors' screens are 2–3x, and photos gain little beyond 2x. The hero stays at 1920 because a 2x version would need files about 3,500 px wide.
+- Generic sizes (S/M/L) were passed over: they don't say which slot an image is for, and the slot is what decides the width.
+- Revisit: when the site's layouts change, or when components get `srcset`, at which point the per-preset `srcset` sets matter more than single widths.
+
+## Sources
+
+- Node.js: [release schedule changes](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule), [TypeScript type stripping](https://nodejs.org/download/release/v26.12.1/docs/api/typescript.html)
+- sharp: [v0.35.0 changelog](https://sharp.pixelplumbing.com/changelog/v0.35.0/), [install and prebuilt formats](https://sharp.pixelplumbing.com/install), [output options](https://sharp.pixelplumbing.com/api-output)
+- Comparisons: [sharp vs Jimp vs canvas benchmarks](https://optimage.dreamintrepid.com/blog/sharp-vs-jimp-nodejs-image-benchmark-2026), [sharp vs image-rs vs Jimp vs Photon](https://www.pistack.xyz/posts/2026-06-20-self-hosted-image-processing-libraries-sharp-image-rs-jimp/)
+- Prompts: [Clack v1 announcement](https://bomb-sh.pages.dev/blog/clack-v1), [@clack/prompts README](https://unpkg.com/@clack/prompts@1.7.0/README.md), [Inquirer.js releases](https://github.com/SBoudrias/Inquirer.js/releases)
+- TypeScript: [Announcing TypeScript 7.0](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/)
+- pnpm: [pnpm 11.0](https://pnpm.io/blog/releases/11.0), [what's different in pnpm 12](https://pnpm.io/blog/whats-different-in-pnpm-12), [supply-chain security](https://pnpm.io/supply-chain-security)
+- Lint and format: [Biome vs Oxc (2026)](https://www.pkgpulse.com/guides/biome-vs-oxc-2026)
+- Formats: [Improve image delivery insight](https://developer.chrome.com/docs/performance/insights/image-delivery), [AVIF on web.dev](https://web.dev/learn/images/avif), [JPEG XL on caniuse](https://caniuse.com/jpeg-xl), [Firefox JPEG XL plans](https://www.phoronix.com/news/Firefox-JPEG-XL-2026-Plans)

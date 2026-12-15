@@ -1,0 +1,39 @@
+# Raster images on the www.gia.edu homepage, as loaded by Lighthouse on 2026-12-15 (see docs/SITE-AUDIT.md).
+# Each line is a URL, then a preset or a width in px. For `imgopt --list` (session 5).
+# Carousel slides change often, so refresh this list before a real run.
+
+# Hero banners, desktop source (shown at 768 px and wider)
+https://www.gia.edu/dam/EM-1305_1920x550_2027-CERTIFICATION_FHH-Watch-Essentials-Class-_HPH_FINAL.jpg hero
+https://www.gia.edu/dam/1920x550-DECEMBER---Birthstone-Hero-Desktop-copy.jpg hero
+https://www.gia.edu/dam/LIM-1444_2026_1920x550_2026-RSP-4Cs-Counter-Display-Promo-Homepage-Hero_FINAL.jpg hero
+https://www.gia.edu/dam/gems-gemology/images/2026/03/fa26-gg-banner-1920x550.jpg hero
+https://www.gia.edu/dam/cards/featured-gems-bg.jpg hero
+
+# Hero banners, mobile source (shown up to 767 px)
+https://www.gia.edu/dam/EM-1305_640x550_2027-CERTIFICATION_FHH-Watch-Essentials-Class-_HPH_FINAL.jpg hero-mobile
+https://www.gia.edu/dam/640x550-DECEMBER-Birthstone-Hero-Mobile-copy.jpg hero-mobile
+https://www.gia.edu/dam/LIM-1444_2026_640x550_2026-RSP-4Cs-Counter-Display-Promo---Homepage-Hero_FINAL.jpg hero-mobile
+https://www.gia.edu/dam/gems-gemology/images/2026/03/fa26-gg-banner-1334x1146.jpg hero-mobile
+
+# Article carousel and "You may also like" cards
+https://www.gia.edu/dam/636x358---Difference-Between-Pearl-Types-1.png card
+https://www.gia.edu/dam/enumerating-diamond-cuts-conant-figure1-636x358-(1).png card
+https://www.gia.edu/dam/Transformation-diamond-cut-quality-grading-gilbertson-fig6-310x175.png card
+https://www.gia.edu/dam/migrated-assets/images/SU25-Jin-Fig1-332264-216px.jpg card
+https://www.gia.edu/dam/migrated-assets/images/imgi_56_Freshwater-and-akoya-cultured-pearls_Homepage_Thumbnail_216x122.jpg card
+https://www.gia.edu/dam/cards/sorting-tahitian-pearls-in-tray_VRL-263708_Thumbnail.jpg card
+https://www.gia.edu/dam/cards/image-20260616-215947.png card
+https://www.gia.edu/dam/migrated-assets/images/216x122-2025-NextGem-Holiday-Campaign-YMAL.jpg card
+https://www.gia.edu/dam/cards/GIA-Diamond-Side-View_216x122_YMAL-3.jpg card
+https://www.gia.edu/dam/cards/OMP-138-216x122-New-id100-Gestalt-image-with-gray-background-FINAL.jpg card
+
+# Featured-gems icons (already the right size; format change only)
+https://www.gia.edu/dam/gemstones/peridot/overview/Featured-Gems-PERIDOT-14611-73x70.png original
+https://www.gia.edu/dam/gemstones/peridot/overview/fancy-color-diamond.png original
+https://www.gia.edu/dam/gemstones/peridot/overview/diamond.png original
+https://www.gia.edu/dam/gemstones/emerald/buyers-guide/emerald.png original
+https://www.gia.edu/dam/gemstones/citrine/overview/Featured-Gems-CITRINE-151544-73x70.png original
+
+# Raster logos shown at about 62×20: 2x display width
+https://www.gia.edu/dam/cards/gemkids-logo-white.png 124
+https://www.gia.edu/dam/cards/logo-gemkids-2x.png 128

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+optimized/
+*.log
+.DS_Store
+.env*
+
+# Personal Claude Code settings stay local
+.claude/settings.local.json
