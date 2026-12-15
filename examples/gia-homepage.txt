@@ -1,5 +1,5 @@
 # Raster images on the www.gia.edu homepage, as loaded by Lighthouse on 2026-12-15 (see docs/SITE-AUDIT.md).
-# Each line is a URL, then a preset or a width in px. For `gpg --list` (session 5).
+# Each line is a URL, then a preset or a width in px. For `gempeg --list` (session 5).
 # Carousel slides change often, so refresh this list before a real run.
 
 # Hero banners, desktop source (shown at 768 px and wider)

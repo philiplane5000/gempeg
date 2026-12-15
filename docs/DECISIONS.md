@@ -70,6 +70,8 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
 
 - pnpm 11 turned on supply-chain protection by default: `minimumReleaseAge` holds back releases for 1 day, and `blockExoticSubdeps` stops sub-dependencies from resolving to git or tarball URLs. pnpm 12, a Rust rewrite, keeps pnpm 11's settings and lockfile format. The gia-web-frontend repo uses pnpm too.
 - Commit `pnpm-lock.yaml` and set `packageManager` in `package.json`.
+- This machine runs pnpm through corepack 0.37. On 2026-12-15, `corepack install --global pnpm@12.29.0` updated it to npm's `latest`. Setting `packageManager` makes corepack use that exact version in this repo.
+- pnpm 13 is in alpha (13.0.0-alpha.0). Revisit once it's stable.
 
 ## D10. Formats: WebP first, AVIF optional, no JPEG XL yet
 
@@ -86,12 +88,10 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
 - Generic sizes (S/M/L) were passed over: they don't say which slot an image is for, and the slot is what decides the width.
 - Revisit: when the site's layouts change, or when components get `srcset`, at which point the per-preset `srcset` sets matter more than single widths.
 
-## D12. Name and command: GEMpeg, run as `gpg`
+## D12. Name and command: GEMpeg, run as `gempeg`
 
-- Named on 2026-12-15, from Gem + JPEG. The npm package is `gempeg`, because npm package names must be lowercase.
-- `gpg` is also GnuPG's command. Many developer machines have GnuPG, git uses it to sign commits, and Linux and CI images ship it. When both are on PATH, whichever comes first wins, so shadowing GnuPG would break commit signing. GnuPG isn't installed on this machine (checked 2026-12-15).
-- So `package.json` declares two commands for the same entry point, `gpg` and `gempeg`. Use `gempeg` wherever GnuPG is installed.
-- Revisit: if GEMpeg goes to other machines, consider making `gempeg` the only command.
+- Named on 2026-12-15, from Gem + JPEG. The npm package and the command are both `gempeg` (npm package names must be lowercase).
+- Superseded the same day: the command was going to be `gpg`, with `gempeg` as an alias. `gpg` was dropped because it's GnuPG's command: git uses it to sign commits, and many machines and CI images have it. Whichever comes first on PATH wins, so shadowing it would break commit signing.
 
 ## Sources
 

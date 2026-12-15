@@ -1,6 +1,6 @@
 # Plan
 
-GEMpeg (command `gpg`) turns JPG, PNG or WebP files and URLs into web-optimized images (WebP by default) at the width each slot needs. Each session below fits in one sitting and leaves a working tool.
+GEMpeg (command `gempeg`) turns JPG, PNG or WebP files and URLs into web-optimized images (WebP by default) at the width each slot needs. Each session below fits in one sitting and leaves a working tool.
 
 How to work through it:
 
@@ -10,7 +10,7 @@ How to work through it:
 
 ## Session 1: Scaffold
 
-- [ ] `package.json`: name `gempeg`, `"type": "module"`, `bin: { "gpg": "dist/cli.js", "gempeg": "dist/cli.js" }` (both names, see DECISIONS.md D12), `engines.node: ">=24"`, `packageManager` set to pnpm 12, exact versions
+- [ ] `package.json`: name `gempeg`, `"type": "module"`, `bin: { "gempeg": "dist/cli.js" }`, `engines.node: ">=24"`, `packageManager` set to the installed pnpm (12.29.0 on 2026-12-15), exact versions
 - [ ] Dependencies: `sharp`, `@clack/prompts` and `commander`. Dev dependencies: `typescript` (7), `@types/node`, `vitest` and `@biomejs/biome`
 - [ ] `tsconfig.json` sets:
   - `module` and `moduleResolution`: `nodenext`
@@ -29,7 +29,7 @@ Done when `pnpm dev --help` prints usage, `pnpm build && node dist/cli.js --vers
 - [ ] `src/convert.ts`: `convert(input: Buffer, options) → { data, info }`, running the pipeline from `WEB-DEFAULTS.md`. No file or network I/O
 - [ ] Write output to `--out` (default `./optimized`) as `<name>.<ext>`. Never overwrite unless `--overwrite` is given
 - [ ] Report each file's dimensions and size before and after, with the percent saved. Warn when the output isn't smaller
-- [ ] Flags: `gpg <file> [--format webp] [--preset hero|hero-mobile|content|card|original] [--width N] [--quality N] [--out dir]`
+- [ ] Flags: `gempeg <file> [--format webp] [--preset hero|hero-mobile|content|card|original] [--width N] [--quality N] [--out dir]`
 - [ ] Tests on generated images, covering:
   - downscaling, and no upscaling
   - EXIF orientation 6 gets rotated
@@ -86,15 +86,15 @@ Done when `pnpm dev card.png --preset card --srcset` writes the 320, 480 and 640
 ## Session 7: Ship
 
 - [ ] README: install, usage, examples and presets
-- [ ] `pnpm build`, then `pnpm link --global` so `gpg` and `gempeg` work from any folder. On this machine, run `pnpm setup` first, because pnpm's global bin folder isn't on PATH yet
+- [ ] `pnpm build`, then `pnpm link --global` so `gempeg` works from any folder. On this machine, run `pnpm setup` first, because pnpm's global bin folder isn't on PATH yet
 - [ ] GitHub Actions running Biome, typecheck and tests on `ubuntu-latest` and `macos-latest` with Node 26
 - [ ] Tag `v0.1.0`
 
-Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm link --global`, then `gpg --help`.
+Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm link --global`, then `gempeg --help`.
 
 ## Later
 
-- `gpg audit <url>`: bring `tools/site-audit/` into the CLI, so it reports each slot's needed width and suggests presets
+- `gempeg audit <url>`: bring `tools/site-audit/` into the CLI, so it reports each slot's needed width and suggests presets
 - `--from-lighthouse <report.json>`: convert exactly the images a Lighthouse run flagged
 - JPEG XL output, once sharp's prebuilt binaries include it (see DECISIONS.md D2)
 - HEIC input, and SVG optimization through SVGO (`gia-logo.svg` is 89 KiB)
@@ -106,3 +106,4 @@ Done when a fresh clone works end to end: `pnpm install && pnpm build && pnpm li
 |---|---|---|
 | 2026-12-15 | 0: plan | Researched the tooling (DECISIONS.md), measured images on www.gia.edu (SITE-AUDIT.md) and set the presets from it (WEB-DEFAULTS.md). |
 | 2026-12-15 | 0: rename | Renamed the project GEMpeg (npm package `gempeg`). The command is `gpg`, with `gempeg` as an alias because `gpg` clashes with GnuPG (DECISIONS.md D12). |
+| 2026-12-15 | 0: command | Dropped `gpg`, so the command is only `gempeg` (D12). Updated pnpm to 12.29.0 through corepack (D9). |

@@ -1,6 +1,6 @@
 # GEMpeg
 
-GEMpeg (Gem + JPEG) is a CLI, run as `gpg` (alias `gempeg`), that converts and resizes images (local files or URLs) into web-optimized formats, WebP by default. It exists to clear Lighthouse "Improve image delivery" findings on www.gia.edu. The site's frontend, where images get rendered, is a separate repo (gia-web-frontend). Page-level fixes belong there, not here.
+GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images (local files or URLs) into web-optimized formats, WebP by default. It exists to clear Lighthouse "Improve image delivery" findings on www.gia.edu. The site's frontend, where images get rendered, is a separate repo (gia-web-frontend). Page-level fixes belong there, not here.
 
 ## Start of each session
 
