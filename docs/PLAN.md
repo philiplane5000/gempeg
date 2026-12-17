@@ -91,14 +91,35 @@ Done when `pnpm dev card.png --preset card --srcset` writes the 320, 480 and 640
 
 - [ ] README: install, usage, examples and presets. Updated through session 6 (formats and `--srcset`). Revisit for the global install
 - [ ] A global `gempeg` command. pnpm 12 has no `link --global`, so the option is `pnpm add --global <repo path>` after `pnpm setup` (pnpm's global bin folder isn't on PATH on this machine). Until then the README uses a shell alias to `dist/cli.js`
-- [ ] GitHub Actions running Biome, typecheck and tests on `ubuntu-latest` and `macos-latest` with Node 26
 - [ ] Tag `v0.1.0`
 
 Done when a fresh clone works end to end: `pnpm install && pnpm build`, the global install, then `gempeg --help` from another folder.
 
+## Session 8: Audit
+
+`gempeg audit <url...>` finds every image a page loads, measures how far each one is from what gempeg would produce, ranks them by wasted bytes, and hands the worst ones to the existing batch mode. It brings `tools/site-audit/` into the CLI. No new dependencies: Chrome is driven over the DevTools Protocol with Node's built-in `WebSocket`, as `measure-images.mjs` already does. Record that in DECISIONS.md (D14).
+
+- [ ] Discovery, in two modes. Both drop `data:` URIs, 1×1 tracking pixels and repeats, and mark images from other sites as third-party.
+  - Rendered (the default when Chrome is found; `CHROME_PATH` overrides): load the page at the Lighthouse mobile and desktop viewports (`--viewports`), scroll so lazy images load, and record each `<img>`, `<picture>` source in use and CSS background with its rendered box, DPR, natural size and transfer size. Port the collector from `measure-images.mjs` into `src/chrome.ts`
+  - Static (`--static`, or when Chrome is missing, with a warning that needed widths are unknown): fetch the HTML and scan `<img src srcset>`, `<source srcset>`, `<link rel=preload as=image>`, `og:image` and inline `style` `url()`. A small tag scanner in `src/discover.ts`, with no parser dependency
+- [ ] Scoring (`src/audit.ts`, pure apart from the convert call). For each image:
+  - Needed width = the largest rendered width × DPR over the viewports, then the smallest preset that covers it (a new `suggestPreset()` in `presets.ts`). In static mode it's the preset guessed from the file name's `NNNxNNN`, else `content`
+  - Measured, not guessed: download it with `sources.ts`, run `convert()` at that preset in memory, and record bytes before and after. Wasted bytes = the difference. AVIF is measured too, but WebP is the baseline
+  - Findings: legacy format, oversized (natural width over 1.5× needed), undersized (below needed; flag it, since re-encoding can't fix it), poorly compressed (WebP or AVIF that still shrinks over 30%), no `srcset` while over 640 px, and SVG or another format gempeg can't optimize yet (listed, not scored)
+  - Pass or fail: fail when wasted bytes reach `--min-savings` (4 KiB by default, Lighthouse's threshold). Sort by wasted bytes, largest first
+- [ ] Output: a ranked table (rank, image, format, natural → needed width, KiB before → after, saving, findings), then totals for the page and for third-party images. `--report audit.json` writes all of it. Ctrl-C and exit codes as elsewhere, plus `--fail-on-findings` to exit 1 when anything fails, for CI
+- [ ] Next steps, chosen by the user and never done without being asked:
+  - `--list <file>` writes the failing images as a gempeg list, one `URL preset` line each, ready for `gempeg --list <file>`
+  - `--download <dir>` saves the failing originals as they are (or every image with `--all`), named the way `sources.ts` names downloads, so the comparisons can be repeated offline
+  - Interactive: after the table, "What next?" offers to save the list, download the originals, convert them now (running batch mode on the list), or stop (the default)
+- [ ] Tests: discovery from fixture HTML served by `startImageServer()`, scoring and ranking on generated images, the list round trip (`audit --list` then `--list`), and `--download`. The Chrome tests run only when Chrome is installed, and are skipped otherwise
+- [ ] README, CLAUDE.md (the new layers) and SITE-AUDIT.md ("Running it again" now starts with `gempeg audit`)
+
+Done when `pnpm dev audit https://www.gia.edu/ --yes --list audit.txt` ranks the homepage images with the hero banners near the top, its mobile total roughly matches SITE-AUDIT.md (about 1.2 MB down to about 210 KB), and `pnpm dev --list audit.txt --yes` converts exactly the images it failed.
+
 ## Later
 
-- `gempeg audit <url>`: bring `tools/site-audit/` into the CLI, so it reports each slot's needed width and suggests presets
+- [ ] GitHub Actions running Biome, typecheck and tests on `ubuntu-latest` and `macos-latest` with Node 26
 - `--from-lighthouse <report.json>`: convert exactly the images a Lighthouse run flagged
 - JPEG XL output, once sharp's prebuilt binaries include it (see DECISIONS.md D2)
 - HEIC input, and SVG optimization through SVGO (`gia-logo.svg` is 89 KiB)
