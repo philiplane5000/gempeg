@@ -90,7 +90,12 @@ These are fixes for gia-web-frontend, in rough order of impact on LCP and page w
 
 ## Running it again
 
+`gempeg audit --render` (experimental) covers most of this: it renders the page at Lighthouse's mobile and desktop sizes, measures what gempeg saves on each image, ranks them and writes a list to convert (see the README). The scripts below still give the full six-viewport picture and the LCP element.
+
 ```sh
+gempeg audit https://www.gia.edu/ --render --yes --list audit.txt --report audit.json
+gempeg --list audit.txt --yes
+
 # Rendered size vs file size at six viewports (local Chrome; set CHROME_PATH if it isn't in /Applications)
 node tools/site-audit/measure-images.mjs results.json https://www.gia.edu/ https://www.gia.edu/gems-gemology
 node tools/site-audit/analyze.mjs results.json

@@ -93,6 +93,41 @@ export async function readSource(input: string, limits: DownloadLimits = {}): Pr
   }
 }
 
+export interface Page {
+  /** Where the page ended up after redirects; relative image URLs resolve against it. */
+  url: string;
+  html: string;
+}
+
+/** Downloads an HTML page for `gempeg audit` to scan, with the same timeout and size cap as images. */
+export async function fetchPage(
+  url: string,
+  { timeoutMs = DOWNLOAD_TIMEOUT_MS, maxBytes = MAX_DOWNLOAD_BYTES }: DownloadLimits = {},
+): Promise<Page> {
+  if (!isUrl(url)) throw new Error(`${url}: only http:// and https:// pages can be audited.`);
+  try {
+    const response = await fetch(url, {
+      headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1', 'user-agent': `gempeg/${VERSION}` },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(`the server answered ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`);
+    }
+    const type = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (type !== 'text/html' && type !== 'application/xhtml+xml') {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(`not a web page: the server sent ${type || 'no content type'}`);
+    }
+    const html = await response.text();
+    if (html.length > maxBytes) throw new Error(`larger than ${Math.round(maxBytes / 1024 / 1024)} MiB`);
+    return { url: response.url || url, html };
+  } catch (error) {
+    throw new Error(`${url}: ${describeDownloadError(error, timeoutMs)}`);
+  }
+}
+
 async function download(
   url: string,
   { timeoutMs = DOWNLOAD_TIMEOUT_MS, maxBytes = MAX_DOWNLOAD_BYTES }: DownloadLimits,

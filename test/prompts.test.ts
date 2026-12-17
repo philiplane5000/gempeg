@@ -2,7 +2,15 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { askForBatchOptions, askForSettings, askReplaceExisting, Cancelled, confirmBatch } from '../src/prompts.ts';
+import {
+  askAuditNext,
+  askForBatchOptions,
+  askForSettings,
+  askPath,
+  askReplaceExisting,
+  Cancelled,
+  confirmBatch,
+} from '../src/prompts.ts';
 import { fakeTerminal, KEY, noise } from './helpers.ts';
 
 describe('askForSettings', () => {
@@ -259,5 +267,33 @@ describe('askForSettings', () => {
     const go = confirmBatch(5, 'optimized', c.terminal);
     await c.answer('Convert 5 images → optimized/?', KEY.enter);
     expect(await go).toBe(true);
+  });
+});
+
+describe('audit prompts', () => {
+  it('defaults "What next?" to doing nothing, and leaves out steps already done', async () => {
+    const t = fakeTerminal();
+    const next = askAuditNext(3, [], t.terminal);
+    await t.answer('What next?', KEY.enter);
+    expect(await next).toBe('stop');
+    expect(t.screen()).toContain('Save the 3 failing images as a gempeg list');
+
+    const u = fakeTerminal();
+    const after = askAuditNext(1, ['list'], u.terminal);
+    await u.answer('What next?', KEY.down, KEY.enter);
+    expect(await after).toBe('download');
+    expect(u.screen()).not.toContain('as a gempeg list');
+  });
+
+  it('takes the default path on Enter, and throws Cancelled on Ctrl-C', async () => {
+    const t = fakeTerminal();
+    const path = askPath('List file', 'audit.txt', t.terminal);
+    await t.answer('List file', KEY.enter);
+    expect(await path).toBe('audit.txt');
+
+    const u = fakeTerminal();
+    const cancelled = askAuditNext(2, [], u.terminal);
+    await u.answer('What next?', KEY.ctrlC);
+    await expect(cancelled).rejects.toBeInstanceOf(Cancelled);
   });
 });

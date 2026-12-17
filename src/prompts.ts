@@ -342,6 +342,66 @@ export function showCancelled(terminal: Terminal = {}): void {
   clack.cancel('Cancelled. Nothing was converted.', { output: terminal.output });
 }
 
+/** What `gempeg audit` can do after its table. */
+export type AuditStep = 'list' | 'download' | 'convert' | 'stop';
+
+/** The audit's ranked table and totals, inside Clack's frame. */
+export function showAudit(table: string[], totals: string[], terminal: Terminal = {}): void {
+  const opts = { output: terminal.output };
+  if (table.length > 0) clack.log.message(table.join('\n'), opts);
+  clack.log.info(totals.join('\n'), opts);
+}
+
+/**
+ * "What next?" after an audit, offering only the steps not yet `done`. Stopping is the default, so
+ * Enter never downloads or converts anything. Throws Cancelled on Ctrl-C or Escape.
+ */
+export async function askAuditNext(
+  failing: number,
+  done: readonly AuditStep[],
+  terminal: Terminal = {},
+): Promise<AuditStep> {
+  const io = { input: terminal.input, output: terminal.output };
+  const noun = failing === 1 ? 'the failing image' : `the ${failing} failing images`;
+  const options: { value: AuditStep; label: string; hint?: string }[] = [
+    { value: 'stop', label: done.length > 0 ? 'Done' : 'Nothing for now' },
+    { value: 'list', label: `Save ${noun} as a gempeg list`, hint: 'convert later with gempeg --list' },
+    { value: 'download', label: `Download ${noun} as they are` },
+    { value: 'convert', label: `Convert ${noun} now`, hint: 'at the presets shown' },
+  ];
+  return answer(
+    await clack.select<AuditStep>({
+      message: 'What next?',
+      options: options.filter((option) => !done.includes(option.value)),
+      initialValue: 'stop',
+      ...io,
+    }),
+  );
+}
+
+/** A file or folder name, with a default. Throws Cancelled on Ctrl-C or Escape. */
+export async function askPath(message: string, initial: string, terminal: Terminal = {}): Promise<string> {
+  const io = { input: terminal.input, output: terminal.output };
+  const value = answer(await clack.text({ message, placeholder: initial, defaultValue: initial, ...io }));
+  return value.trim() || initial;
+}
+
+export function showNote(message: string, terminal: Terminal = {}): void {
+  clack.log.info(message, { output: terminal.output });
+}
+
+export function showStep(message: string, terminal: Terminal = {}): void {
+  clack.log.success(message, { output: terminal.output });
+}
+
+export function showWarning(message: string, terminal: Terminal = {}): void {
+  clack.log.warn(message, { output: terminal.output });
+}
+
+export function showOutro(message: string, terminal: Terminal = {}): void {
+  clack.outro(message, { output: terminal.output });
+}
+
 /** After the user answers No to the final confirmation or to replacing a file. */
 export function showDeclined(terminal: Terminal = {}): void {
   clack.outro('Nothing was converted.', { output: terminal.output });
