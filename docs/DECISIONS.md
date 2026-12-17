@@ -112,16 +112,18 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
   - Art direction (`<source media>` with different crops): the desktop and mobile heroes are separate images that the CMS already pairs.
   - JSX output (`srcSet`): the frontend renders from CMS data, so the values matter more than the syntax.
 
-## D14. Audits: the local Chrome over the DevTools Protocol, and a tag scanner without Chrome
+## D14. Audits: an HTML scan by default, and the local Chrome over the DevTools Protocol with `--render`
 
-- Decided 2026-12-17 (session 8). `gempeg audit` loads pages in the Chrome that's already installed, headless with a throwaway profile, and talks to it over the DevTools Protocol through Node's built-in `WebSocket`, as `tools/site-audit/measure-images.mjs` already did. No new dependencies. `CHROME_PATH` overrides where Chrome is looked for.
-- Rendering is the default because Lighthouse judges images by the size they're drawn at, and only a browser knows that: CSS, `object-fit: cover` and backgrounds all change it. Pages load at Lighthouse's own emulated devices (412 px at 1.75x, 1350 px at 1x), so the needed widths match its "Improve image delivery" check.
+- Revised 2026-12-17, before 0.2.0 merged: the HTML scan is the default and Chrome is opt-in, and the command is labelled experimental. On www.gia.edu the scan found the same 30 images and the same 26 failing ones as rendering (1.5 MiB of savings against 1.6 MiB), in 4 s instead of 40, with nothing to install. Rendering adds drawn widths: the `oversized`, `undersized` and `no-srcset` findings, per-viewport totals, and presets fitted to each slot. A missing Chrome is an error under `--render`, not a silent fallback, so the output always means what the flags asked for.
+- Superseded (first version, session 8): rendering was the default, falling back to the HTML scan with a warning when Chrome was missing.
+- Decided 2026-12-17 (session 8). With `--render`, `gempeg audit` loads pages in the Chrome that's already installed, headless with a throwaway profile, and talks to it over the DevTools Protocol through Node's built-in `WebSocket`, as `tools/site-audit/measure-images.mjs` already did. No new dependencies. `CHROME_PATH` overrides where Chrome is looked for.
+- Rendering is worth having because Lighthouse judges images by the size they're drawn at, and only a browser knows that: CSS, `object-fit: cover` and backgrounds all change it. Pages load at Lighthouse's own emulated devices (412 px at 1.75x, 1350 px at 1x), so the needed widths match its "Improve image delivery" check.
 - Savings are measured, not estimated: each image is downloaded and run through `convert()` at the preset its widest drawing needs. An image fails at 4 KiB or more, Lighthouse's own threshold. Ranking is by bytes saved, the way Lighthouse orders its findings.
-- Without Chrome, or with `--static`, a small regex tag scanner reads the HTML (`src`, `srcset`, `data-src`, `<source>`, preloads, `og:image`, inline and `<style>` backgrounds). It misses images added by JavaScript and can't know needed widths, so it measures each image at its own size. Third-party images are judged by registrable domain, approximated from the host's last two labels (three for hosts like `example.co.uk`).
+- The default scan is a small regex tag scanner over the HTML (`src`, `srcset`, `data-src`, `<source>`, preloads, `og:image`, inline and `<style>` backgrounds). It misses images added by JavaScript and can't know needed widths, so it measures each image at its own size. Third-party images are judged by registrable domain, approximated from the host's last two labels (three for hosts like `example.co.uk`).
 - Passed over:
   - Puppeteer or Playwright: each downloads its own browser (150 MB or more) and adds a large dependency tree for about 200 lines of protocol code.
   - Lighthouse itself: slower, a heavy dependency, and it only reports images it flags, with estimated rather than measured savings.
-  - An HTML parser such as parse5: only the static fallback would use it. Revisit if the scanner proves fragile on real pages.
+  - An HTML parser such as parse5: a dependency for one scanner. Revisit if the scanner proves fragile on real pages.
 - Revisit: if the scan needs logged-in pages, interactions (carousels that load slides on click), or browsers other than Chrome.
 
 ## Sources

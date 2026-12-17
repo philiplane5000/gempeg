@@ -99,7 +99,7 @@ export interface Page {
   html: string;
 }
 
-/** Downloads an HTML page for `gempeg audit --static`, with the same timeout and size cap as images. */
+/** Downloads an HTML page for `gempeg audit` to scan, with the same timeout and size cap as images. */
 export async function fetchPage(
   url: string,
   { timeoutMs = DOWNLOAD_TIMEOUT_MS, maxBytes = MAX_DOWNLOAD_BYTES }: DownloadLimits = {},

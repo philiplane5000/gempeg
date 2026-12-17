@@ -55,6 +55,7 @@ import {
   showCancelled,
   showDeclined,
   showError,
+  showNote,
   showOutro,
   showResult,
   showStep,
@@ -69,6 +70,7 @@ import {
   formatCompact,
   formatError,
   formatJob,
+  formatNote,
   formatTotals,
   formatWarning,
 } from './report.ts';
@@ -374,7 +376,7 @@ function interactiveFailure(error: unknown): number {
 }
 
 interface AuditCliOptions {
-  static?: boolean;
+  render?: boolean;
   viewport: ViewportName | 'both';
   minSavings: number;
   all?: boolean;
@@ -387,14 +389,23 @@ interface AuditCliOptions {
   yes?: boolean;
 }
 
+/** Said on stderr (or as a note in the prompts) every time the audit runs. */
+const AUDIT_NOTICE = 'gempeg audit is experimental: its flags and output may change.';
+
 const auditHelp = [
-  "Rendered audits (the default) load each page in your Chrome, headless, at Lighthouse's mobile",
-  '(412 px at 1.75x) and desktop (1350 px at 1x) sizes, scrolling so lazy images load. Set CHROME_PATH',
-  "if Chrome isn't in the usual place. Without Chrome, or with --static, the HTML is scanned instead:",
-  'that misses images added by JavaScript, and the width each image needs is unknown.',
+  'Experimental: the flags and output may change between versions.',
   '',
-  'Each image is downloaded and converted in memory to WebP at the preset that covers the widest size',
-  'it is drawn at. It fails when that saves at least --min-savings. Findings:',
+  "By default the page's HTML is scanned for images (img, srcset, picture sources, preloads, og:image",
+  'and inline backgrounds). That needs nothing but Node, but it misses images added by JavaScript and',
+  "can't tell how wide each image is drawn, so each one is measured at its own size.",
+  '',
+  "--render loads the page in Chrome instead, which must be installed: headless, at Lighthouse's",
+  'mobile (412 px at 1.75x) and desktop (1350 px at 1x) sizes, scrolling so lazy images load. That',
+  'finds every image the page draws and the width it needs, so oversized images are converted at the',
+  "preset their slot needs. Set CHROME_PATH if Chrome isn't in the usual place.",
+  '',
+  'Each image is downloaded and converted in memory to WebP. It fails when that saves at least',
+  '--min-savings. Findings:',
   ...Object.entries(FINDING_NOTES).map(([finding, note]) => `  ${finding.padEnd(18)} ${note}`),
   '',
   'Nothing is downloaded or converted unless you ask: --list writes the failing images as a list for',
@@ -404,11 +415,11 @@ const auditHelp = [
 
 program
   .command('audit')
-  .description('Find the images on web pages and rank them by how much gempeg would save.')
+  .description('Experimental: find the images on web pages and rank them by how much gempeg would save.')
   .argument('<urls...>', 'http(s) pages to audit')
-  .option('--static', 'scan the HTML instead of rendering the page in Chrome')
+  .option('--render', 'load the page in Chrome (must be installed) to measure how wide each image is drawn')
   .addOption(
-    new Option('--viewport <name>', 'rendered audits: the screen sizes to load the page at')
+    new Option('--viewport <name>', 'with --render: the screen sizes to load the page at')
       .choices([...VIEWPORT_NAMES, 'both'])
       .default('both'),
   )
@@ -433,24 +444,29 @@ program
       process.exitCode = 1;
       return;
     }
+    if (command.getOptionValueSource('viewport') === 'cli' && !options.render) {
+      console.error(formatError('--viewport only applies with --render.'));
+      process.exitCode = 1;
+      return;
+    }
     const interactive = options.yes !== true && process.stdin.isTTY === true && process.stdout.isTTY === true;
     const outTyped = command.getOptionValueSource('out') === 'cli';
     process.exitCode = interactive ? await auditInteractive(urls, options, outTyped) : await auditPlain(urls, options);
   });
 
-/** The audit settings from flags, and a warning when Chrome is missing. */
+/** The audit settings from flags. With --render, Chrome must be found: there's no quiet fallback. */
 function auditSettings(options: AuditCliOptions) {
-  const chromePath = options.static ? undefined : findChrome();
-  const warning =
-    !options.static && chromePath === undefined
-      ? "Chrome wasn't found, so the HTML was scanned instead: images added by JavaScript are missed, and needed widths are unknown. Set CHROME_PATH to render the page."
-      : undefined;
+  const chromePath = options.render ? findChrome() : undefined;
+  if (options.render && chromePath === undefined) {
+    throw new Error(
+      "--render needs Google Chrome or Chromium, and neither was found. Install one, set CHROME_PATH to it, or leave out --render to scan the page's HTML instead.",
+    );
+  }
   return {
-    mode: chromePath === undefined ? ('static' as const) : ('rendered' as const),
+    mode: options.render ? ('rendered' as const) : ('static' as const),
     chromePath,
     viewports: options.viewport === 'both' ? VIEWPORT_NAMES : [options.viewport],
     minSavings: (options.minSavings ?? DEFAULT_MIN_SAVINGS / 1024) * 1024,
-    warning,
   };
 }
 
@@ -500,8 +516,8 @@ function auditExitCode(result: AuditResult, options: AuditCliOptions): number {
 /** Never prompts: the table, the totals, then whatever the flags asked for. */
 async function auditPlain(urls: string[], options: AuditCliOptions): Promise<number> {
   try {
-    const { warning, ...settings } = auditSettings(options);
-    if (warning !== undefined) console.error(formatWarning(warning));
+    console.error(formatNote(AUDIT_NOTICE));
+    const settings = auditSettings(options);
     const result = await auditPages(urls, settings);
     const table = formatAuditTable(result, { all: options.all === true });
     for (const line of table) console.log(line);
@@ -524,8 +540,8 @@ async function auditPlain(urls: string[], options: AuditCliOptions): Promise<num
 async function auditInteractive(urls: string[], options: AuditCliOptions, outTyped: boolean): Promise<number> {
   begin();
   try {
-    const { warning, ...settings } = auditSettings(options);
-    if (warning !== undefined) showWarning(warning);
+    showNote(AUDIT_NOTICE);
+    const settings = auditSettings(options);
     const result = await withSpinner(
       settings.mode === 'rendered' ? 'Starting Chrome' : 'Fetching the page',
       'Measured',

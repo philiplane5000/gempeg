@@ -266,6 +266,8 @@ describe('gempeg audit', () => {
   it('describes itself in --help, and is listed in the main help', async () => {
     const { stdout } = await gempeg('audit', '--help');
     expect(stdout).toContain('Usage: gempeg audit [options] <urls...>');
+    expect(stdout).toContain('Experimental');
+    expect(stdout).toContain('--render');
     expect(stdout).toMatch(/legacy-format\s+JPEG, PNG or GIF/);
     expect((await gempeg('--help')).stdout).toContain('audit [options] <urls...>');
   });
@@ -273,7 +275,8 @@ describe('gempeg audit', () => {
   it('ranks the images, writes a list and report, and the list converts in batch mode', async () => {
     const list = join(dir, 'audit.txt');
     const report = join(dir, 'audit.json');
-    const { stdout } = await gempeg('audit', page, '--static', '--yes', '--list', list, '--report', report);
+    const { stdout, stderr } = await gempeg('audit', page, '--yes', '--list', list, '--report', report);
+    expect(stderr).toContain('gempeg audit is experimental');
     expect(stdout).toMatch(/1 {2}✗ .* big\.jpg {2}legacy-format/);
     expect(stdout).toContain('Images: 2 images,');
     expect(stdout).toContain('Wrote 1 image to');
@@ -287,13 +290,27 @@ describe('gempeg audit', () => {
   });
 
   it('downloads the failing originals', async () => {
-    await gempeg('audit', page, '--static', '--download', join(dir, 'originals'));
+    await gempeg('audit', page, '--download', join(dir, 'originals'));
     expect((await readFile(join(dir, 'originals', 'big.jpg'))).length).toBeGreaterThan(10_000);
   });
 
   it('exits 1 with --fail-on-findings when an image fails, and 0 when none does', async () => {
-    await expect(gempeg('audit', page, '--static', '--fail-on-findings')).rejects.toMatchObject({ code: 1 });
-    await gempeg('audit', page, '--static', '--fail-on-findings', '--min-savings', '100000');
+    await expect(gempeg('audit', page, '--fail-on-findings')).rejects.toMatchObject({ code: 1 });
+    await gempeg('audit', page, '--fail-on-findings', '--min-savings', '100000');
+  });
+
+  it('says plainly when --render has no Chrome to use, and that --viewport needs --render', async () => {
+    const run = execFileAsync(process.execPath, [cli, 'audit', page, '--render'], {
+      env: { ...process.env, CHROME_PATH: join(dir, 'no-chrome-here') },
+    });
+    await expect(run).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("Can't start Chrome"),
+    });
+    await expect(gempeg('audit', page, '--viewport', 'mobile')).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('--viewport only applies with --render'),
+    });
   });
 
   it('refuses addresses that are not http(s) pages', async () => {
@@ -301,7 +318,7 @@ describe('gempeg audit', () => {
       code: 1,
       stderr: expect.stringContaining('starting with http:// or https://'),
     });
-    await expect(gempeg('audit', `${server.base}/dam/big.jpg`, '--static')).rejects.toMatchObject({
+    await expect(gempeg('audit', `${server.base}/dam/big.jpg`)).rejects.toMatchObject({
       code: 1,
       stderr: expect.stringContaining('not a web page'),
     });

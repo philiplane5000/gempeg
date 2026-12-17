@@ -386,6 +386,10 @@ export async function askPath(message: string, initial: string, terminal: Termin
   return value.trim() || initial;
 }
 
+export function showNote(message: string, terminal: Terminal = {}): void {
+  clack.log.info(message, { output: terminal.output });
+}
+
 export function showStep(message: string, terminal: Terminal = {}): void {
   clack.log.success(message, { output: terminal.output });
 }

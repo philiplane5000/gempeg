@@ -189,7 +189,9 @@ class Browser {
         });
         chrome.on('error', (error) => {
           clearTimeout(timer);
-          reject(new Error(`Can't start Chrome at ${chromePath}: ${error.message}. Set CHROME_PATH, or use --static.`));
+          reject(
+            new Error(`Can't start Chrome at ${chromePath}: ${error.message}. Set CHROME_PATH, or leave out --render.`),
+          );
         });
         chrome.on('exit', (code) => {
           clearTimeout(timer);

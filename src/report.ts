@@ -82,6 +82,10 @@ export function formatTotals(totals: Totals): string {
   return `${totals.images} ${noun}: ${counts}.${bytes}`;
 }
 
+export function formatNote(message: string): string {
+  return `${styleText('cyan', 'note')} ${message}`;
+}
+
 export function formatWarning(message: string): string {
   return `${styleText('yellow', 'warning')} ${message}`;
 }
@@ -118,7 +122,7 @@ export function formatAuditTable(result: AuditResult, { all = false }: { all?: b
 }
 
 /**
- * Totals per viewport (or overall for a static audit), third-party images, and what wasn't scored:
+ * Totals per viewport (or overall for an HTML scan), third-party images, and what wasn't scored:
  * `mobile: 20 images, 1.2 MiB → 209 KiB at gempeg's presets. 14 fail, saving 980 KiB.`
  */
 export function formatAuditTotals(result: AuditResult): string[] {
