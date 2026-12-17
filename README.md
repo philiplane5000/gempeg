@@ -21,6 +21,22 @@ The global command links to this folder, so after a `git pull`, `pnpm build` is 
 
 `pnpm dev <args>` runs the source without a build. It resolves relative paths from the repo root.
 
+### Standalone binary (experimental)
+
+`pnpm build:bin` compiles gempeg into a single executable that runs without Node or an install. Building needs [Bun](https://bun.sh) (`brew install oven-sh/bun/bun`). The files land in `dist-bin/`, about 100–125 MB each:
+
+```sh
+pnpm build:bin                                         # this machine, e.g. dist-bin/gempeg-0.2.0-darwin-arm64
+pnpm build:bin darwin-arm64 darwin-x64 linux-x64 linux-arm64
+cp dist-bin/gempeg-0.2.0-darwin-arm64 /usr/local/bin/gempeg   # or anywhere on PATH
+```
+
+- The macOS builds aren't notarized. A copy downloaded in a browser is blocked by Gatekeeper until you run `xattr -d com.apple.quarantine gempeg`, or allow it in System Settings → Privacy & Security.
+- The Linux builds haven't been run yet. They need glibc (not Alpine's musl).
+- On first run, the binary writes its copy of libvips (about 18 MB) to `$TMPDIR/gempeg-libvips/`.
+
+How it works, and why: [DECISIONS.md D15](docs/DECISIONS.md#d15-standalone-binaries-bun-build---compile-with-libvips-preloaded).
+
 ## One-liners
 
 `-y` skips the prompts and takes the defaults. Leave it off in a terminal to be asked for anything you didn't pass.

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-bin/
+.cache/
 coverage/
 optimized/
 *.log
@@ -8,3 +10,4 @@ optimized/
 
 # Personal Claude Code settings stay local
 .claude/settings.local.json
+*.bun-build
