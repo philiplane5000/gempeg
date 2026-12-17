@@ -56,5 +56,5 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
 
 - Never commit to `main`. Each session gets its own branch from an up-to-date `main`, named `session/<n>-<slug>` (such as `session/8-audit`). Work outside the plan uses `feat/`, `fix/`, `docs/` or `chore/` plus a short slug. It reaches `main` through a pull request.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope)?: summary`, where type is one of `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci` or `chore`. Put `!` after the type, plus a `BREAKING CHANGE:` footer, for incompatible changes to flags, output names or exit codes.
-- Versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a breaking change bumps the minor version and anything else bumps the patch. Bump `version` in `package.json` on the branch, in a `chore(release): x.y.z` commit.
+- Versions follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a breaking change or a new feature (`feat`) bumps the minor version, and fixes and everything else bump the patch. Bump `version` in `package.json` on the branch, in a `chore(release): x.y.z` commit.
 - Tag `vX.Y.Z` (annotated) only on `main`, after the merge. Never tag a branch, and don't push tags without asking.
