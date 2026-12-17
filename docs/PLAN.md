@@ -6,7 +6,7 @@ How to work through it:
 
 - Start each session by reading `CLAUDE.md`, then pick the first session here that isn't checked off.
 - A session is done when its "Done when" checks pass and lint, typecheck and tests all pass.
-- Then check off its items, add a row to the session log and commit.
+- Work on a `session/<n>-<slug>` branch, never on `main` (see `CLAUDE.md`). Then check off its items, add a row to the session log, commit and open a pull request.
 
 ## Session 1: Scaffold
 
@@ -91,7 +91,8 @@ Done when `pnpm dev card.png --preset card --srcset` writes the 320, 480 and 640
 
 - [x] README: install, usage, examples and presets. Setup now covers the global install
 - [x] A global `gempeg` command. pnpm 12 has no `link --global`, so it's `pnpm setup` (which put `~/Library/pnpm/bin` on PATH through `~/.zshrc`) and then `pnpm add --global <repo path>`, which links the repo (DECISIONS.md D9). The shell alias stays in the README as an alternative
-- [x] Tag `v0.1.0`, with `package.json` at 0.1.0
+- [x] `package.json` at 0.1.0
+- [ ] Tag `v0.1.0` on `main` once this branch is merged
 
 Done when a fresh clone works end to end: `pnpm install && pnpm build`, the global install, then `gempeg --help` from another folder.
 
@@ -138,4 +139,4 @@ Done when `pnpm dev audit https://www.gia.edu/ --yes --list audit.txt` ranks the
 | 2026-12-15 | 4: urls     | http(s) downloads through `fetch`, with a 30 s timeout, a 50 MiB cap, a content-type check and names taken from the URL, plus the URL choice in the prompts. 69 tests, using a local test server. On www.gia.edu: the YMAL card 22 → 2.9 KiB; the 372 KiB article WebP → 21 KiB at `content`; a 404 and an HTML page both explain themselves and exit 1.                                                                                                                                                                                                                                           |
 | 2026-12-15 | 5: batch    | Files, folders, URLs and `--list` run as one batch: unique names, mirrored sub-folders, parallel work, totals and `--report`. 82 tests. `--list examples/gia-homepage.txt` converted all 26 images in about 1.5 s: 1.9 MiB → 350 KiB (82% smaller). That's above SITE-AUDIT's ~1.2 MB → ~210 KB because the list holds both the desktop and mobile hero sets; per device it matches. README rewritten for every workflow so far.                                                                                                                                                                   |
 | 2026-12-15 | 6: formats  | AVIF, JPEG, PNG and `--format original`, animated GIF to animated WebP, and `--srcset`/`--widths` sets with an `<img srcset>` or `<picture>` snippet. 126 tests. `card.png --preset card --srcset` wrote 320, 480 and 640w and printed the snippet. On www.gia.edu, the desktop hero's AVIF set came out 38% smaller than its WebP set (8.4/13/23 KiB against 14/21/37 KiB), and `--list examples/gia-homepage.txt --srcset` wrote 45 files for 26 images in about 1 s. It warned for the 11 images narrower than their set, most of them 216 px cards. README updated, with every command re-run. |
-| 2026-12-17 | 7: ship     | Version 0.1.0. `pnpm setup` plus `pnpm add --global` installed `gempeg`, linked to the repo; from the scratchpad, `gempeg --version` printed 0.1.0 and `gempeg photo.jpg -y` converted. A fresh clone ran `pnpm install && pnpm build` cleanly. README setup rewritten for the global install. CI moved to Later and session 8 (audit) planned. 126 tests.                                                                                                                                                                                                                                         |
+| 2026-12-17 | 7: ship     | Version 0.1.0. `pnpm setup` plus `pnpm add --global` installed `gempeg`, linked to the repo; from the scratchpad, `gempeg --version` printed 0.1.0 and `gempeg photo.jpg -y` converted. A fresh clone ran `pnpm install && pnpm build` cleanly. README setup rewritten for the global install. Moved off `main` onto `session/7-ship`; the tag waits for the merge, and CLAUDE.md now covers branches, Conventional Commits and SemVer. CI moved to Later and session 8 (audit) planned. 126 tests.                                                                                                |
