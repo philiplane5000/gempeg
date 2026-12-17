@@ -32,7 +32,7 @@ cp dist-bin/gempeg-0.2.0-darwin-arm64 /usr/local/bin/gempeg   # or anywhere on P
 ```
 
 - The macOS builds aren't notarized. A copy downloaded in a browser is blocked by Gatekeeper until you run `xattr -d com.apple.quarantine gempeg`, or allow it in System Settings → Privacy & Security.
-- The Linux builds haven't been run yet. They need glibc (not Alpine's musl).
+- The Linux builds run on glibc distributions such as Debian, Ubuntu and Fedora (tested in a bare Debian container), not on Alpine.
 - On first run, the binary writes its copy of libvips (about 18 MB) to `$TMPDIR/gempeg-libvips/`.
 
 How it works, and why: [DECISIONS.md D15](docs/DECISIONS.md#d15-standalone-binaries-bun-build---compile-with-libvips-preloaded).
