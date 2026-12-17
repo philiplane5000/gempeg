@@ -7,7 +7,7 @@
 // the packager here (DECISIONS.md D15). For a target other than this machine, sharp's two packages for
 // it are downloaded from npm into .cache/binary/ first, at the versions this repo's sharp depends on.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import type { BunPlugin } from 'bun';
@@ -34,6 +34,7 @@ for (const target of targets) {
 }
 
 mkdirSync(join(root, 'dist-bin'), { recursive: true });
+const leftoversBefore = new Set(bunLeftovers());
 for (const target of targets) {
   const { addon, libvips } = sharpFiles(target);
   const outfile = join(root, 'dist-bin', `gempeg-${pkg.version}-${target}`);
@@ -42,12 +43,26 @@ for (const target of targets) {
     compile: { target: `bun-${target}`, outfile },
     minify: true,
     plugins: [gempegPlugin(target, addon, libvips)],
-  });
+  }).finally(removeLeftovers);
   if (!result.success) {
     for (const log of result.logs) console.error(log);
     process.exit(1);
   }
   console.log(`${target}: ${outfile}`);
+}
+
+/**
+ * Bun sometimes leaves a copy of its runtime (about 90 MB, named `.<hash>-<n>.bun-build`) in the
+ * folder the build runs from. Removes the ones this run made, leaving any that were already there.
+ */
+function removeLeftovers(): void {
+  for (const name of bunLeftovers()) {
+    if (!leftoversBefore.has(name)) rmSync(name, { force: true });
+  }
+}
+
+function bunLeftovers(): string[] {
+  return readdirSync('.').filter((name) => /^\.[0-9a-f]+-\d+\.bun-build$/.test(name));
 }
 
 /** sharp's addon and libvips for a target: from node_modules for this machine, else downloaded. */
