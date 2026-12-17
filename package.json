@@ -1,6 +1,6 @@
 {
   "name": "gempeg",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Convert and resize images into web-optimized files, WebP by default.",
   "private": true,
   "license": "UNLICENSED",

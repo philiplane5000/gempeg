@@ -73,6 +73,7 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
 - pnpm 11 turned on supply-chain protection by default: `minimumReleaseAge` holds back releases for 1 day, and `blockExoticSubdeps` stops sub-dependencies from resolving to git or tarball URLs. pnpm 12, a Rust rewrite, keeps pnpm 11's settings and lockfile format. The gia-web-frontend repo uses pnpm too.
 - Commit `pnpm-lock.yaml` and set `packageManager` in `package.json`.
 - This machine runs pnpm through corepack 0.37. On 2026-12-15, `corepack install --global pnpm@12.29.0` updated it to npm's `latest`. Setting `packageManager` makes corepack use that exact version in this repo.
+- Global install (2026-12-17): pnpm 12 has no `link --global`. `pnpm setup` added `PNPM_HOME` (`~/Library/pnpm`) and its `bin` folder to `~/.zshrc`, and `pnpm add --global <repo path>` links the repo, so `pnpm build` updates the command. `pnpm setup` also installed its own pnpm into that folder, which now comes before corepack's on PATH; inside the repo `packageManager` still pins 12.29.0.
 - pnpm 13 is in alpha (13.0.0-alpha.0). Revisit once it's stable.
 
 ## D10. Formats: WebP first, AVIF optional, no JPEG XL yet

@@ -7,10 +7,15 @@
 You need Node.js 24 or newer (26 LTS recommended) and pnpm 12.
 
 ```sh
+git clone https://github.com/philiplane5000/gempeg.git && cd gempeg
 pnpm install && pnpm build
-alias gempeg="node $PWD/dist/cli.js"   # run in the repo root; add to ~/.zshrc to keep it
-gempeg --help
+pnpm setup                     # once per machine: puts pnpm's global bin folder on PATH (edits ~/.zshrc)
+source ~/.zshrc
+pnpm add --global "$PWD"       # installs the `gempeg` command
+gempeg --version
 ```
+
+The global command links to this folder, so after a `git pull`, `pnpm build` is all it takes to update it. To remove it, run `pnpm remove --global gempeg`. If you'd rather not install it, `alias gempeg="node $PWD/dist/cli.js"` works too.
 
 `pnpm dev <args>` runs the source without a build. It resolves relative paths from the repo root.
 
