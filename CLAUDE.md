@@ -43,6 +43,7 @@ GEMpeg (Gem + JPEG) is a CLI, run as `gempeg`, that converts and resizes images 
 - `pnpm test` (Vitest) and `pnpm typecheck` (`tsc` with `tsconfig.json`, no output)
 - `pnpm lint` runs `biome check .` and changes nothing. `pnpm format` applies Biome's fixes, which include re-aligning Markdown tables in `docs/`.
 - `pnpm build` writes `src/` to `dist/` through `tsconfig.build.json`
+- `pnpm build:bin [targets]` compiles standalone executables into `dist-bin/` with Bun (experimental; `tools/binary/`, DECISIONS.md D15). Bun is only needed for this. A dependency upgrade (especially sharp) should be followed by rebuilding a binary and running it from an empty folder: the libvips preload in `tools/binary/entry.ts` depends on sharp's file layout.
 - `pnpm dev audit <url>` audits a page's images from its HTML; `--render` uses Chrome instead and errors if it isn't installed. The audit is experimental and says so on every run, so keep that notice until the flags settle. `tools/site-audit/` gives the fuller six-viewport measurements. Usage is at the end of `docs/SITE-AUDIT.md`.
 - The Chrome tests in `test/audit.test.ts` are skipped when `findChrome()` finds no Chrome.
 

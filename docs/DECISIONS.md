@@ -126,6 +126,20 @@ To change a decision, edit its entry, keep the old choice under a "Superseded" l
   - An HTML parser such as parse5: a dependency for one scanner. Revisit if the scanner proves fragile on real pages.
 - Revisit: if the scan needs logged-in pages, interactions (carousels that load slides on click), or browsers other than Chrome.
 
+## D15. Standalone binaries: `bun build --compile`, with libvips preloaded
+
+- Decided 2026-12-17, experimental (branch `feat/bun-binary`). `pnpm build:bin` (`tools/binary/build.ts`) compiles gempeg with Bun into one executable per platform (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`), so people can run it without Node, pnpm or an install. Bun is only the packager: development, tests and `pnpm dev` stay on Node and pnpm, and Bun isn't an npm dependency. Building needs Bun installed (`brew install oven-sh/bun/bun`). Running the binary needs nothing.
+- sharp needed two workarounds, both in `tools/binary/`:
+  - Bun embeds a native addon only when it's loaded with a plain `require("…")`. sharp's ESM build uses `createRequire`, so a build plugin points `sharp` at its CommonJS build. The plugin also stubs the other platforms' addons and builds in the version, since `src/version.ts` reads `package.json` at run time.
+  - Bun extracts the embedded addon to a temporary file, where its relative library paths to libvips lead nowhere. `entry.ts` writes the embedded libvips to `$TMPDIR/gempeg-libvips/` once, loads it, then starts the CLI. The system loader then reuses it by install name (macOS) or soname (Linux).
+- Tested on macOS arm64 (and the x64 build under Rosetta) from an empty folder: files, URLs, AVIF sets, animated GIF to WebP, a 26-image batch, both audit modes and the interactive prompts, all matching the Node results. Both Linux builds ran in a bare `debian:bookworm-slim` container (arm64 natively, x64 emulated in Docker Desktop): AVIF, animated GIF, a URL and the audit, matching macOS. Their addon asks for `libvips-cpp.so.8.18.8` by soname, so the preload works the same way there. They need glibc: on Alpine (musl) they don't start. Bun and sharp both have musl variants if that's ever needed.
+- Costs: 103–123 MiB per binary (the Bun runtime plus libvips), against about 20 MB of `node_modules` plus Node. The macOS binaries are only ad-hoc signed, so a copy downloaded in a browser is quarantined and Gatekeeper blocks it until `xattr -d com.apple.quarantine gempeg` (or System Settings → Privacy & Security → Open Anyway). Proper distribution needs Developer ID signing and notarization.
+- Passed over:
+  - Node's single executable applications: no built-in way to embed a native addon and its libraries, so sharp's files would ship beside the binary anyway.
+  - Shipping sharp's files beside the binary: works, but it's a folder per platform rather than one file.
+  - sharp's WebAssembly build: no native files, but experimental and slower.
+- Revisit: if a sharp or Bun update breaks the preload (it depends on both loaders' current behaviour), or if Bun gains a supported way to embed addons with their libraries.
+
 ## Sources
 
 - Node.js: [release schedule changes](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule), [TypeScript type stripping](https://nodejs.org/download/release/v26.12.1/docs/api/typescript.html)
