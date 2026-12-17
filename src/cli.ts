@@ -3,6 +3,16 @@ import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Command, InvalidArgumentError, Option } from 'commander';
 import {
+  type AuditResult,
+  auditPages,
+  DEFAULT_MIN_SAVINGS,
+  downloadOriginals,
+  FINDING_NOTES,
+  selected,
+  writeAuditList,
+  writeAuditReport,
+} from './audit.ts';
+import {
   type BatchEntry,
   expandInputs,
   type Outcome,
@@ -12,6 +22,7 @@ import {
   totalsOf,
   writeReport,
 } from './batch.ts';
+import { findChrome, VIEWPORT_NAMES, type ViewportName } from './chrome.ts';
 import { describeError } from './errors.ts';
 import { convertFile, type JobResult } from './job.ts';
 import { plannedTargets } from './output.ts';
@@ -30,20 +41,37 @@ import {
   type WidthPreset,
 } from './presets.ts';
 import {
+  type AuditStep,
+  askAuditNext,
   askForBatchOptions,
   askForSettings,
+  askPath,
   askReplaceExisting,
   begin,
   Cancelled,
   confirmBatch,
+  showAudit,
   showBatchResult,
   showCancelled,
   showDeclined,
   showError,
+  showOutro,
   showResult,
+  showStep,
+  showWarning,
   withSpinner,
 } from './prompts.ts';
-import { displayPath, formatCompact, formatError, formatJob, formatTotals, formatWarning } from './report.ts';
+import {
+  displayPath,
+  formatAuditTable,
+  formatAuditTotals,
+  formatBytes,
+  formatCompact,
+  formatError,
+  formatJob,
+  formatTotals,
+  formatWarning,
+} from './report.ts';
 import { type Given, optionsWithDefaults, uniqueSorted, withDefaults } from './settings.ts';
 import { isUrl } from './sources.ts';
 import { VERSION } from './version.ts';
@@ -111,12 +139,16 @@ const extraHelp = [
   'convert as a batch. List files hold one URL or path per line, optionally followed by a preset or',
   'a width in px; lines starting with # are comments.',
   '',
+  'gempeg audit <url> finds the images on a page and ranks them by what gempeg would save. See gempeg audit --help.',
+  '',
   'In a terminal, gempeg asks for anything you leave out; --yes uses the defaults instead.',
   'Without a terminal (scripts, CI) it never asks, and an image or --list is required.',
 ].join('\n');
 
 const program = new Command()
   .name('gempeg')
+  // Root options only before a subcommand, so `audit` can have its own --list and --report.
+  .enablePositionalOptions()
   .description('Convert and resize images into web-optimized files, WebP by default.')
   .version(VERSION, '-v, --version', 'print the version')
   .helpOption('-h, --help', 'show this help')
@@ -238,7 +270,7 @@ async function batchPlain(given: Given, job: Job): Promise<number> {
       },
     });
     for (const { label, html } of snippetsOf(outcomes)) console.log(`\n<!-- ${label} -->\n${html}`);
-    return await finishBatch(outcomes, job, (total) => console.log(total));
+    return await finishBatch(outcomes, job.report, (total) => console.log(total));
   } catch (error) {
     console.error(formatError(describeError(error)));
     return 1;
@@ -249,53 +281,60 @@ async function batchPlain(given: Given, job: Job): Promise<number> {
 async function batchInteractive(given: Given, job: Job): Promise<number> {
   begin();
   try {
-    const entries = await entriesFor(job);
-    const allSized = entries.every((entry) => entry.preset !== undefined || entry.width !== undefined);
-    const { given: answers, asked } = await askForBatchOptions(given, { count: entries.length, allSized });
-    const options = optionsWithDefaults(answers);
-    const items = planBatch(entries, answers);
-    if (items.length === 0) throw new Error('Nothing to convert.');
-
-    const skip = new Set<string>();
-    const existing = options.overwrite
-      ? []
-      : items.filter((item) => plannedTargets(item.settings, item.base).some((target) => existsSync(target)));
-    if (existing.length > 0) {
-      const replace = await askReplaceExisting(existing.length, items.length);
-      for (const item of existing) {
-        if (replace) item.settings.overwrite = true;
-        else skip.add(item.base);
-      }
-    }
-    const count = items.length - skip.size;
-    if (count === 0 || (asked && !(await confirmBatch(count, options.out)))) {
-      showDeclined();
-      return 0;
-    }
-
-    let done = 0;
-    const outcomes = await withSpinner(`Converting 0 of ${count}`, `Converted ${count}`, (update) =>
-      runBatch(items, {
-        skip,
-        onOutcome: (outcome) => outcome.status !== 'skipped' && update(`Converting ${++done} of ${count}`),
-      }),
-    );
-    return await finishBatch(outcomes, job, (total) =>
-      showBatchResult({
-        lines: convertedOf(outcomes).flatMap((result) =>
-          result.outputs.map((output) => formatCompact(displayPath(output.path), result.input, output)),
-        ),
-        warnings: convertedOf(outcomes).flatMap((result) =>
-          result.warnings.map((warning) => `${displayPath(result.label)}: ${warning}`),
-        ),
-        errors: outcomes.flatMap((o) => (o.status === 'failed' ? [o.error] : [])),
-        total,
-        snippets: snippetsOf(outcomes),
-      }),
-    );
+    return await convertInteractive(given, await entriesFor(job), job.report);
   } catch (error) {
     return interactiveFailure(error);
   }
+}
+
+/**
+ * The interactive batch after its intro: asks the shared options and about existing files, converts
+ * with progress and shows the summary. Throws Cancelled on Ctrl-C or Escape.
+ */
+async function convertInteractive(given: Given, entries: BatchEntry[], report: string | undefined): Promise<number> {
+  const allSized = entries.every((entry) => entry.preset !== undefined || entry.width !== undefined);
+  const { given: answers, asked } = await askForBatchOptions(given, { count: entries.length, allSized });
+  const options = optionsWithDefaults(answers);
+  const items = planBatch(entries, answers);
+  if (items.length === 0) throw new Error('Nothing to convert.');
+
+  const skip = new Set<string>();
+  const existing = options.overwrite
+    ? []
+    : items.filter((item) => plannedTargets(item.settings, item.base).some((target) => existsSync(target)));
+  if (existing.length > 0) {
+    const replace = await askReplaceExisting(existing.length, items.length);
+    for (const item of existing) {
+      if (replace) item.settings.overwrite = true;
+      else skip.add(item.base);
+    }
+  }
+  const count = items.length - skip.size;
+  if (count === 0 || (asked && !(await confirmBatch(count, options.out)))) {
+    showDeclined();
+    return 0;
+  }
+
+  let done = 0;
+  const outcomes = await withSpinner(`Converting 0 of ${count}`, `Converted ${count}`, (update) =>
+    runBatch(items, {
+      skip,
+      onOutcome: (outcome) => outcome.status !== 'skipped' && update(`Converting ${++done} of ${count}`),
+    }),
+  );
+  return await finishBatch(outcomes, report, (total) =>
+    showBatchResult({
+      lines: convertedOf(outcomes).flatMap((result) =>
+        result.outputs.map((output) => formatCompact(displayPath(output.path), result.input, output)),
+      ),
+      warnings: convertedOf(outcomes).flatMap((result) =>
+        result.warnings.map((warning) => `${displayPath(result.label)}: ${warning}`),
+      ),
+      errors: outcomes.flatMap((o) => (o.status === 'failed' ? [o.error] : [])),
+      total,
+      snippets: snippetsOf(outcomes),
+    }),
+  );
 }
 
 function convertedOf(outcomes: Outcome[]): JobResult[] {
@@ -310,12 +349,16 @@ function snippetsOf(outcomes: Outcome[]): { label: string; html: string }[] {
 }
 
 /** Prints the totals, writes the report if asked, and returns the exit code. */
-async function finishBatch(outcomes: Outcome[], job: Job, print: (total: string) => void): Promise<number> {
+async function finishBatch(
+  outcomes: Outcome[],
+  report: string | undefined,
+  print: (total: string) => void,
+): Promise<number> {
   const totals = totalsOf(outcomes);
   let total = formatTotals(totals);
-  if (job.report !== undefined) {
-    await writeReport(job.report, outcomes, totals);
-    total += ` Report: ${displayPath(job.report)}`;
+  if (report !== undefined) {
+    await writeReport(report, outcomes, totals);
+    total += ` Report: ${displayPath(report)}`;
   }
   print(total);
   return totals.failed > 0 ? 1 : 0;
@@ -328,6 +371,209 @@ function interactiveFailure(error: unknown): number {
   }
   showError(describeError(error));
   return 1;
+}
+
+interface AuditCliOptions {
+  static?: boolean;
+  viewport: ViewportName | 'both';
+  minSavings: number;
+  all?: boolean;
+  list?: string;
+  download?: string;
+  report?: string;
+  out: string;
+  overwrite?: boolean;
+  failOnFindings?: boolean;
+  yes?: boolean;
+}
+
+const auditHelp = [
+  "Rendered audits (the default) load each page in your Chrome, headless, at Lighthouse's mobile",
+  '(412 px at 1.75x) and desktop (1350 px at 1x) sizes, scrolling so lazy images load. Set CHROME_PATH',
+  "if Chrome isn't in the usual place. Without Chrome, or with --static, the HTML is scanned instead:",
+  'that misses images added by JavaScript, and the width each image needs is unknown.',
+  '',
+  'Each image is downloaded and converted in memory to WebP at the preset that covers the widest size',
+  'it is drawn at. It fails when that saves at least --min-savings. Findings:',
+  ...Object.entries(FINDING_NOTES).map(([finding, note]) => `  ${finding.padEnd(18)} ${note}`),
+  '',
+  'Nothing is downloaded or converted unless you ask: --list writes the failing images as a list for',
+  'gempeg --list, --download saves the originals, and in a terminal "What next?" offers both, or to',
+  'convert them now.',
+].join('\n');
+
+program
+  .command('audit')
+  .description('Find the images on web pages and rank them by how much gempeg would save.')
+  .argument('<urls...>', 'http(s) pages to audit')
+  .option('--static', 'scan the HTML instead of rendering the page in Chrome')
+  .addOption(
+    new Option('--viewport <name>', 'rendered audits: the screen sizes to load the page at')
+      .choices([...VIEWPORT_NAMES, 'both'])
+      .default('both'),
+  )
+  .option(
+    '--min-savings <KiB>',
+    `fail images that would shrink by at least this much (default: ${DEFAULT_MIN_SAVINGS / 1024})`,
+    wholeNumber('--min-savings', 0, 1_000_000),
+  )
+  .option('--all', 'include images that pass, in the table, --list and --download')
+  .option('-l, --list <file>', 'write the failing images as a list file for gempeg --list')
+  .option('--download <dir>', 'save the failing images, unchanged, into a folder')
+  .option('--report <file>', 'write the whole audit as JSON')
+  .option('-o, --out <dir>', 'output folder when converting from "What next?"', DEFAULT_OUT_DIR)
+  .option('--overwrite', 'replace files that already exist')
+  .option('--fail-on-findings', 'exit 1 when any image fails, for CI')
+  .option('-y, --yes', "don't ask what to do next")
+  .addHelpText('after', `\n${auditHelp}`)
+  .action(async (urls: string[], options: AuditCliOptions, command: Command) => {
+    const bad = urls.find((url) => !isUrl(url) || !URL.canParse(url));
+    if (bad !== undefined) {
+      console.error(formatError(`${bad}: pass a page address starting with http:// or https://.`));
+      process.exitCode = 1;
+      return;
+    }
+    const interactive = options.yes !== true && process.stdin.isTTY === true && process.stdout.isTTY === true;
+    const outTyped = command.getOptionValueSource('out') === 'cli';
+    process.exitCode = interactive ? await auditInteractive(urls, options, outTyped) : await auditPlain(urls, options);
+  });
+
+/** The audit settings from flags, and a warning when Chrome is missing. */
+function auditSettings(options: AuditCliOptions) {
+  const chromePath = options.static ? undefined : findChrome();
+  const warning =
+    !options.static && chromePath === undefined
+      ? "Chrome wasn't found, so the HTML was scanned instead: images added by JavaScript are missed, and needed widths are unknown. Set CHROME_PATH to render the page."
+      : undefined;
+  return {
+    mode: chromePath === undefined ? ('static' as const) : ('rendered' as const),
+    chromePath,
+    viewports: options.viewport === 'both' ? VIEWPORT_NAMES : [options.viewport],
+    minSavings: (options.minSavings ?? DEFAULT_MIN_SAVINGS / 1024) * 1024,
+    warning,
+  };
+}
+
+/** Writes what the flags asked for (--report, --list, --download), reporting each as it's done. */
+async function auditOutputs(
+  result: AuditResult,
+  options: AuditCliOptions,
+  say: (message: string) => void,
+  warn: (message: string) => void,
+): Promise<void> {
+  const all = options.all === true;
+  if (options.report !== undefined) {
+    await writeAuditReport(options.report, result);
+    say(`Report: ${displayPath(options.report)}`);
+  }
+  if (options.list !== undefined) await saveList(result, options.list, all, say);
+  if (options.download !== undefined) await saveOriginals(result, options.download, options, say, warn);
+}
+
+async function saveList(result: AuditResult, path: string, all: boolean, say: (message: string) => void) {
+  await writeAuditList(path, result, { all });
+  const count = selected(result, { all }).length;
+  say(
+    `Wrote ${count} ${count === 1 ? 'image' : 'images'} to ${displayPath(path)}. Convert them with: gempeg --list ${displayPath(path)}`,
+  );
+}
+
+async function saveOriginals(
+  result: AuditResult,
+  dir: string,
+  options: Pick<AuditCliOptions, 'all' | 'overwrite'>,
+  say: (message: string) => void,
+  warn: (message: string) => void,
+) {
+  const downloads = await downloadOriginals(selected(result, { all: options.all === true }), dir, {
+    overwrite: options.overwrite === true,
+  });
+  const saved = downloads.filter((download) => download.path !== undefined).length;
+  say(`Saved ${saved} ${saved === 1 ? 'original' : 'originals'} to ${displayPath(dir)}/`);
+  for (const download of downloads) if (download.error !== undefined) warn(download.error);
+}
+
+function auditExitCode(result: AuditResult, options: AuditCliOptions): number {
+  return options.failOnFindings && result.images.some((image) => image.status === 'fail') ? 1 : 0;
+}
+
+/** Never prompts: the table, the totals, then whatever the flags asked for. */
+async function auditPlain(urls: string[], options: AuditCliOptions): Promise<number> {
+  try {
+    const { warning, ...settings } = auditSettings(options);
+    if (warning !== undefined) console.error(formatWarning(warning));
+    const result = await auditPages(urls, settings);
+    const table = formatAuditTable(result, { all: options.all === true });
+    for (const line of table) console.log(line);
+    if (table.length > 0) console.log('');
+    for (const line of formatAuditTotals(result)) console.log(line);
+    await auditOutputs(
+      result,
+      options,
+      (message) => console.log(message),
+      (message) => console.error(formatWarning(message)),
+    );
+    return auditExitCode(result, options);
+  } catch (error) {
+    console.error(formatError(describeError(error)));
+    return 1;
+  }
+}
+
+/** In a terminal: progress, the table, then "What next?" until the user stops or converts. */
+async function auditInteractive(urls: string[], options: AuditCliOptions, outTyped: boolean): Promise<number> {
+  begin();
+  try {
+    const { warning, ...settings } = auditSettings(options);
+    if (warning !== undefined) showWarning(warning);
+    const result = await withSpinner(
+      settings.mode === 'rendered' ? 'Starting Chrome' : 'Fetching the page',
+      'Measured',
+      (update) => auditPages(urls, { ...settings, onStep: update }),
+    );
+    showAudit(formatAuditTable(result, { all: options.all === true }), formatAuditTotals(result));
+    await auditOutputs(result, options, showStep, showWarning);
+
+    const failing = selected(result).length;
+    const done: AuditStep[] = [];
+    if (options.list !== undefined) done.push('list');
+    if (options.download !== undefined) done.push('download');
+    while (failing > 0) {
+      const step = await askAuditNext(failing, done);
+      if (step === 'stop') break;
+      done.push(step);
+      if (step === 'list') {
+        await saveList(result, await askPath('List file', 'audit.txt'), false, showStep);
+      } else if (step === 'download') {
+        await saveOriginals(result, await askPath('Folder for the originals', 'originals'), {}, showStep, showWarning);
+      } else {
+        const ours = selected(result).filter((image) => !image.thirdParty);
+        if (ours.length < failing) {
+          showWarning(`Leaving out ${failing - ours.length} third-party images: they're served by another site.`);
+        }
+        const given: Given = { out: outTyped ? options.out : undefined, overwrite: options.overwrite };
+        const code = await convertInteractive(
+          given,
+          ours.map((image) =>
+            image.width === undefined
+              ? { input: image.url, preset: image.preset }
+              : { input: image.url, width: image.width },
+          ),
+          undefined,
+        );
+        return code || auditExitCode(result, options);
+      }
+    }
+    const wasted = result.totals.all.wasted;
+    showOutro(
+      failing === 0
+        ? 'Every image passes.'
+        : `${failing} ${failing === 1 ? 'image fails' : 'images fail'}; converting ${failing === 1 ? 'it' : 'them'} would save ${formatBytes(wasted)}.`,
+    );
+    return auditExitCode(result, options);
+  } catch (error) {
+    return interactiveFailure(error);
+  }
 }
 
 await program.parseAsync();

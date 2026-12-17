@@ -22,14 +22,20 @@ export const KEY = {
  * - `/declared-huge.jpg`: announces 200 MiB in `content-length`
  * - `/stream-big.jpg`: streams about 4 MiB with no `content-length`
  * - `/slow.jpg`: never answers
+ * - anything in `routes`, such as fixture pages and images for audits
  * - anything else: 404
  */
-export async function startImageServer() {
+export async function startImageServer(routes: Record<string, { type: string; body: Buffer | string }> = {}) {
   const jpeg = await noise(64, 48).jpeg().toBuffer();
   const requests: { path: string; headers: IncomingHttpHeaders }[] = [];
   const server = createServer((request, response) => {
     const path = request.url ?? '/';
     requests.push({ path, headers: request.headers });
+    const route = routes[path];
+    if (route !== undefined) {
+      response.writeHead(200, { 'content-type': route.type }).end(route.body);
+      return;
+    }
     switch (path) {
       case '/dam/photo.jpg':
       case '/dam/caf%C3%A9%20photo.png':

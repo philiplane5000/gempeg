@@ -1,8 +1,10 @@
 import { isAbsolute, relative } from 'node:path';
 import { styleText } from 'node:util';
+import type { AuditedImage, AuditResult, Subtotal } from './audit.ts';
 import type { Totals } from './batch.ts';
 import type { ImageInfo } from './convert.ts';
 import type { JobResult } from './job.ts';
+import { FILE_FORMATS } from './presets.ts';
 
 /** A path relative to `cwd` when it's inside it (`photo.jpg`), otherwise unchanged. */
 export function displayPath(path: string, cwd: string = process.cwd()): string {
@@ -86,4 +88,84 @@ export function formatWarning(message: string): string {
 
 export function formatError(message: string): string {
   return `${styleText('red', 'error')} ${message}`;
+}
+
+/**
+ * The audit's ranked table: one line per failing image (every image with `all`), largest saving first.
+ * `  1 ✗  -284 KiB  321 KiB → 37 KiB  JPEG  1920 → 1350 px  hero  EM-1305_1920x550.jpg  legacy-format, no-srcset`
+ */
+export function formatAuditTable(result: AuditResult, { all = false }: { all?: boolean } = {}): string[] {
+  const rows = result.images
+    .map((image, index) => ({ image, rank: index + 1 }))
+    .filter(({ image }) => all || image.status === 'fail');
+  if (rows.length === 0) return [];
+  const header = `${'#'.padStart(3)}    ${'saving'.padStart(8)}  ${'size → WebP'.padEnd(19)}  ${'type'.padEnd(4)}  ${'width → needed'.padEnd(16)}  ${'convert at'.padEnd(11)}  image  findings`;
+  return [
+    styleText('dim', header),
+    ...rows.map(({ image, rank }) =>
+      [
+        String(rank).padStart(3),
+        image.status === 'fail' ? styleText('red', '✗') : styleText('green', '✓'),
+        (image.wasted > 0 ? `-${formatBytes(image.wasted)}` : '0').padStart(8),
+        `${formatBytes(image.input.size)} → ${formatBytes(image.webp.size)}`.padEnd(19),
+        formatLabel(image.input.format).padEnd(4),
+        `${image.input.width} → ${image.needed === undefined ? '?' : image.needed} px`.padEnd(16),
+        (image.width === undefined ? image.preset : `${image.width} px`).padEnd(11),
+        `${shortImageName(image)}${image.findings.length > 0 ? `  ${styleText('yellow', image.findings.join(', '))}` : ''}`,
+      ].join('  '),
+    ),
+  ];
+}
+
+/**
+ * Totals per viewport (or overall for a static audit), third-party images, and what wasn't scored:
+ * `mobile: 20 images, 1.2 MiB → 209 KiB at gempeg's presets. 14 fail, saving 980 KiB.`
+ */
+export function formatAuditTotals(result: AuditResult): string[] {
+  const line = (label: string, total: Subtotal) => {
+    const noun = total.images === 1 ? 'image' : 'images';
+    const fails = total.failing === 0 ? 'none fail' : `${total.failing} fail, saving ${formatBytes(total.wasted)}`;
+    return `${label}: ${total.images} ${noun}, ${formatBytes(total.before)} → ${formatBytes(total.after)} at gempeg's presets (${formatChange(total.before, total.after)}). ${fails}.`;
+  };
+  const lines: string[] = [];
+  const viewports = Object.entries(result.totals.byViewport);
+  if (viewports.length > 0) {
+    for (const [name, total] of viewports) lines.push(line(name, total));
+    if (viewports.length > 1) lines.push(line('both', result.totals.all));
+  } else {
+    lines.push(line('Images', result.totals.all));
+  }
+  if (result.totals.thirdParty.images > 0) lines.push(line('Of those, third-party', result.totals.thirdParty));
+  if (result.skipped.length > 0) {
+    const reasons = new Map<string, number>();
+    for (const image of result.skipped) reasons.set(image.reason, (reasons.get(image.reason) ?? 0) + 1);
+    lines.push(
+      `Not scored: ${[...reasons].map(([reason, count]) => (count === 1 ? reason : `${count}× ${reason}`)).join('; ')}.`,
+    );
+  }
+  lines.push(
+    result.images.length === 0
+      ? 'No images to score.'
+      : `An image fails when gempeg would save at least ${formatBytes(result.minSavings)} on it.`,
+  );
+  return lines;
+}
+
+/** The last part of the URL's path, decoded and shortened in the middle, plus the host for third-party images. */
+export function shortImageName(image: Pick<AuditedImage, 'url' | 'thirdParty'>, max = 48): string {
+  let name = image.url;
+  let host = '';
+  try {
+    const url = new URL(image.url);
+    host = url.hostname;
+    name = decodeURIComponent(url.pathname.split('/').filter(Boolean).at(-1) ?? url.pathname);
+  } catch {
+    // keep the URL as it is
+  }
+  if (name.length > max) name = `${name.slice(0, Math.ceil(max / 2) - 1)}…${name.slice(-Math.floor(max / 2))}`;
+  return image.thirdParty ? `${name} (${host})` : name;
+}
+
+function formatLabel(format: string): string {
+  return format in FILE_FORMATS ? FILE_FORMATS[format as keyof typeof FILE_FORMATS].label : format.toUpperCase();
 }

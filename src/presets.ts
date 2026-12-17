@@ -164,3 +164,15 @@ export const DEFAULT_OUT_DIR = 'optimized';
 
 /** The widest image sharp's encoders accept (WebP's limit). */
 export const MAX_WIDTH = 16383;
+
+/**
+ * The narrowest preset that covers `needed` px, for `gempeg audit`: `card` up to 640, `hero-mobile` up
+ * to 960, `content` up to 1280, else `hero` (which also caps anything wider).
+ */
+export function suggestPreset(needed: number): WidthPreset {
+  const sized = WIDTH_PRESET_NAMES.flatMap((name) => {
+    const { width } = WIDTH_PRESETS[name];
+    return width === undefined ? [] : [{ name, width }];
+  }).sort((a, b) => a.width - b.width);
+  return (sized.find(({ width }) => width >= needed) ?? sized.at(-1))?.name ?? DEFAULT_PRESET;
+}

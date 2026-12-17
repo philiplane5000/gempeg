@@ -69,6 +69,32 @@ gempeg -l list.txt --report report.json -y   # also write a JSON report
 
 Each file written prints `source → output  dimensions  sizes  (saving)`. A batch prints those as each image finishes, then any snippets (each under an `<!-- image -->` comment), then a total such as `26 images: 26 converted. 1.9 MiB → 350 KiB (82% smaller)`. With `--srcset` the total adds up every file instead: `26 images: 26 converted into 45 files. 1.9 MiB → 539 KiB in all.`
 
+## Auditing a page
+
+`gempeg audit` finds every image a page loads, works out what gempeg would save on each, and ranks them, largest saving first. Nothing is downloaded or converted unless you ask.
+
+```sh
+gempeg audit https://www.gia.edu/                       # the ranked table and totals
+gempeg audit https://www.gia.edu/ -y --list audit.txt   # also write the failing images as a list…
+gempeg --list audit.txt -y                              # …and convert exactly those
+gempeg audit https://www.gia.edu/ --download originals  # save the failing originals, unchanged
+gempeg audit https://www.gia.edu/ --report audit.json   # everything, as JSON
+gempeg audit https://www.gia.edu/ --fail-on-findings    # exit 1 if any image fails, for CI
+```
+
+```text
+  #      saving  size → WebP          type  width → needed    convert at   image  findings
+  1  ✗  -284 KiB  321 KiB → 37 KiB     JPEG  1920 → 1728 px    hero         EM-1305_1920x550_…_FINAL.jpg  legacy-format
+  2  ✗  -234 KiB  301 KiB → 68 KiB     JPEG  1334 → 815 px     hero-mobile  fa26-gg-banner-1334x1146.jpg  legacy-format, oversized
+
+mobile: 25 images, 1.3 MiB → 215 KiB at gempeg's presets (83% smaller). 21 fail, saving 1.0 MiB.
+```
+
+- **How images are found.** The page loads in your Chrome, headless, at Lighthouse's mobile (412 px at 1.75x) and desktop (1350 px at 1x) sizes, and scrolls so lazy images load. `--viewport mobile` or `desktop` loads just one. Set `CHROME_PATH` if Chrome isn't in the usual place. Without Chrome, or with `--static`, the HTML is scanned instead: that misses images added by JavaScript, and the width each image needs is unknown.
+- **How they're scored.** Each image is downloaded and converted in memory to WebP at the narrowest preset that covers the widest size it's drawn at. Images drawn narrower than `card` get that exact width. An image fails when that saves at least `--min-savings` (4 KiB, Lighthouse's threshold); `--all` lists the passing images too. The JSON report also has AVIF sizes.
+- **Findings.** `legacy-format` (JPEG, PNG or GIF), `oversized` (over 1.5× wider than drawn), `undersized` (narrower than drawn, which re-encoding can't fix), `poorly-compressed` (a WebP or AVIF that still shrinks over 30%) and `no-srcset` (over 640 px with no `srcset`). SVGs and tracking pixels are listed as not scored.
+- **What next.** In a terminal, "What next?" offers to save the list, download the originals or convert them now. The default is to do nothing. Images from other sites are commented out in the list and left out of "convert now".
+
 ## Interactive mode
 
 Run `gempeg` in a terminal, with or without arguments, and it asks for whatever you left out. Enter accepts each default; Ctrl-C or Esc cancels.
@@ -129,6 +155,6 @@ A line without a preset or width uses `-p` or `-w` (`hero` by default). Relative
 - [docs/PLAN.md](docs/PLAN.md): build sessions and progress
 - [docs/DECISIONS.md](docs/DECISIONS.md): the libraries chosen and why
 - [docs/WEB-DEFAULTS.md](docs/WEB-DEFAULTS.md): encoder settings, presets and `srcset` sets
-- [docs/SITE-AUDIT.md](docs/SITE-AUDIT.md): the www.gia.edu measurements behind them
+- [docs/SITE-AUDIT.md](docs/SITE-AUDIT.md): the www.gia.edu measurements behind them, and how to re-run them
 
 Development: `pnpm test`, `pnpm lint`, `pnpm typecheck` and `pnpm build`. Conventions are in [CLAUDE.md](CLAUDE.md).
