@@ -2,6 +2,8 @@
 
 `gempeg` converts and resizes images for the web: WebP by default, or AVIF, JPEG or PNG, as one file or as a responsive `srcset` set with markup to paste. It takes files, folders, URLs or a list, either as a one-liner or through prompts. It was built to clear Lighthouse's "Improve image delivery" findings on www.gia.edu, where it cuts the homepage's image bytes by about 82% ([audit](docs/SITE-AUDIT.md)).
 
+> **Beta.** GEMpeg is pre-1.0, so flags and output may still change between minor versions (0.2 → 0.3). Converting files, URLs and batches is the settled part. [`gempeg audit`](#auditing-a-page-experimental) is experimental and the least settled. What 1.0 needs is listed under "Later" in [docs/PLAN.md](docs/PLAN.md#later).
+
 ## Setup
 
 You need Node.js 24 or newer (26 LTS recommended) and pnpm 12.

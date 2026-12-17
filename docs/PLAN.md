@@ -120,6 +120,11 @@ Done when `pnpm dev audit https://www.gia.edu/ --render --yes --list audit.txt` 
 
 ## Later
 
+- [ ] 1.0, which ends the beta. Until then the README says GEMpeg is beta and `gempeg audit` is experimental. 1.0 needs:
+  - real gia.edu image work done with gempeg over several weeks, with no changes to conversion flags or output names
+  - the CI below, passing
+  - `gempeg audit` either settled (flags unchanged for a release, and its experimental note removed) or still clearly labelled experimental, so its changes don't hold back 1.0
+  - the README checked against `--help` and every example re-run
 - [ ] GitHub Actions running Biome, typecheck and tests on `ubuntu-latest` and `macos-latest` with Node 26
 - `--from-lighthouse <report.json>`: convert exactly the images a Lighthouse run flagged
 - JPEG XL output, once sharp's prebuilt binaries include it (see DECISIONS.md D2)
